@@ -1,0 +1,15 @@
+{
+	"name": "lime-switch",
+	"url": "https://github.com/Slushi-Github/lime-switch",
+	"license": "MIT",
+	"tags": ["lime", "nintendo", "switch", "nx", "hxcpp", "libnx"],
+	"description": "Nintendo Switch target for Lime, built on HxNXRuntime/libhxcpp",
+	"version": "0.1.0",
+	"releasenote": "",
+	"contributors": ["Slushi"],
+	"classPath": "src",
+	"dependencies": {
+		"lime": "",
+		"hx-nx-runtime": ""
+	}
+}

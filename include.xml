@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<extension>
+
+	<log error="This lib requires the Switch target, Lime should include this lib automatically when building for Switch." unless="switch" />
+
+	<section if="switch">
+		<section unless="LIME_SWITCH_NO_DEFAULT_WINDOW_SETTINGS">
+			<window if="switch" orientation="landscape" fullscreen="true" width="0" height="0" resizable="true" />
+		</section>
+		
+		<!-- lime-switch only exists for the Switch target. -->
+		<define name="lime-switch"/>
+
+		<!-- The Switch backend always uses lime-switch. -->
+		<define name="USING_LIME_SWITCH" />
+
+		<!-- The Switch backend always uses OpenGL. -->
+		<define name="lime-opengl" />
+
+		<!-- Lime's own include.xml only defines lime-openalsoft for desktop and
+		mobile, and lime-mojoal when lime-switch/static_link/winrt are already
+		defined at that point. Neither is true while Lime is being processed,
+		so lime-openal ends up undefined and every Haxe function in
+		lime.media.openal compiles to its `#else` stub (return null). Define
+		OpenAL Soft explicitly here, like lime-nx does, so AL/ALC reach the
+		real CFFI bindings. Switch links OpenAL Soft from DevKitPro portlibs;
+		mojoal is not used. -->
+		<define name="lime-openalsoft" />
+		<define name="lime-openal" />
+
+		<!-- NXSys.cpp only implements Sys.getCwd/setCwd and environment access
+		under this define. Lime needs it to move the process to romfs:/ (or
+		LIME_SWITCH_ROOT_PATH) at startup. -->
+		<define name="HXCPP_HX_NX_SYS_EXTRA" />
+
+		<!-- HxNXRuntime injects the nx toolchain, the NX runtime overrides and
+		other flags. -->
+		<haxelib name="hx-nx-runtime" />
+
+		<templatePath name="templates" />
+	</section>
+</extension>

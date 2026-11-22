@@ -1,0 +1,4 @@
+[submodule "project/switchLibs/sdl"]
+	path = project/switchLibs/sdl
+	url = https://github.com/Slushi-Github/SDL.git
+	branch = switch-sdl-2.28

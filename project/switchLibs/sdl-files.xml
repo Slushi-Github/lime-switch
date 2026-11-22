@@ -1,0 +1,175 @@
+<xml>
+	<!--
+		SDL2 2.28.5 for Nintendo Switch, compiled from source by Lime's native
+		build, the same way lime/project/lib/sdl-files.xml compiles SDL on other
+		platforms. Nothing here links DevKitPro's prebuilt libSDL2.a.
+
+		Source tree: project/switchLibs/sdl (git submodule)
+			Slushi-Github/SDL branch switch-sdl-2.28
+			base: devkitPro switch-sdl-2.28 (0738d3c)
+			patch commit 5699d178: audio buffer fix + opt-in desktop OpenGL.
+
+		The file list reproduces the 144 objects of DevKitPro's libSDL2.a,
+		built with the switch-sdl-2.28 branch, dummy for
+		haptic/loadso/locale/misc/filesystem.
+	-->
+
+	<files id="native-toolkit-sdl">
+		<compilerflag value="-I${LIME_SWITCH_LIBS}/sdl-config" />
+		<compilerflag value="-I${LIME_SWITCH_LIBS}/sdl/include" />
+		<compilerflag value="-I${LIME_SWITCH_LIBS}/sdl/src" />
+		<compilerflag value="-I${LIME_SWITCH_LIBS}/sdl/src/video/khronos" />
+		<!--
+			Same define DevKitPro's SDL2 patch adds for aarch64-none-elf.
+			Switch has no dlopen (SDL_LOADSO_DUMMY), so SDL must reference
+			EGL/GLES symbols at link time instead of loading them at runtime.
+			Without it: "Could not initialize OpenGL / GLES library".
+		-->
+		<compilerflag value="-DSDL_VIDEO_STATIC_ANGLE" />
+
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/SDL.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/SDL_assert.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/SDL_dataqueue.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/SDL_error.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/SDL_guid.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/SDL_hints.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/SDL_list.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/SDL_log.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/SDL_utils.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/atomic/SDL_atomic.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/atomic/SDL_spinlock.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/audio/SDL_audio.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/audio/SDL_audiocvt.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/audio/SDL_audiodev.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/audio/SDL_audiotypecvt.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/audio/SDL_mixer.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/audio/SDL_wave.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/audio/switch/SDL_switchaudio.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/cpuinfo/SDL_cpuinfo.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/dynapi/SDL_dynapi.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/events/SDL_clipboardevents.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/events/SDL_displayevents.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/events/SDL_dropevents.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/events/SDL_events.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/events/SDL_gesture.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/events/SDL_keyboard.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/events/SDL_keysym_to_scancode.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/events/SDL_mouse.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/events/SDL_quit.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/events/SDL_scancode_tables.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/events/SDL_touch.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/events/SDL_windowevents.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/events/imKStoUCS.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/file/SDL_rwops.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/filesystem/dummy/SDL_sysfilesystem.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/haptic/SDL_haptic.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/haptic/dummy/SDL_syshaptic.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/hidapi/SDL_hidapi.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/joystick/SDL_gamecontroller.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/joystick/SDL_joystick.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/joystick/controller_type.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/joystick/switch/SDL_sysjoystick.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/joystick/virtual/SDL_virtualjoystick.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/libm/e_atan2.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/libm/e_exp.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/libm/e_fmod.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/libm/e_log.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/libm/e_log10.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/libm/e_pow.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/libm/e_rem_pio2.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/libm/e_sqrt.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/libm/k_cos.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/libm/k_rem_pio2.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/libm/k_sin.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/libm/k_tan.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/libm/s_atan.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/libm/s_copysign.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/libm/s_cos.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/libm/s_fabs.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/libm/s_floor.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/libm/s_scalbn.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/libm/s_sin.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/libm/s_tan.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/loadso/dummy/SDL_sysloadso.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/locale/SDL_locale.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/locale/dummy/SDL_syslocale.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/misc/SDL_url.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/misc/dummy/SDL_sysurl.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/power/SDL_power.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/render/SDL_d3dmath.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/render/SDL_render.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/render/SDL_yuv_sw.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/render/direct3d/SDL_render_d3d.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/render/direct3d/SDL_shaders_d3d.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/render/direct3d11/SDL_render_d3d11.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/render/direct3d11/SDL_shaders_d3d11.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/render/direct3d12/SDL_render_d3d12.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/render/direct3d12/SDL_shaders_d3d12.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/render/opengl/SDL_render_gl.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/render/opengl/SDL_shaders_gl.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/render/opengles/SDL_render_gles.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/render/opengles2/SDL_render_gles2.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/render/opengles2/SDL_shaders_gles2.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/render/ps2/SDL_render_ps2.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/render/psp/SDL_render_psp.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/render/software/SDL_blendfillrect.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/render/software/SDL_blendline.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/render/software/SDL_blendpoint.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/render/software/SDL_drawline.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/render/software/SDL_drawpoint.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/render/software/SDL_render_sw.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/render/software/SDL_rotate.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/render/software/SDL_triangle.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/render/vitagxm/SDL_render_vita_gxm.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/render/vitagxm/SDL_render_vita_gxm_memory.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/render/vitagxm/SDL_render_vita_gxm_tools.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/sensor/SDL_sensor.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/sensor/dummy/SDL_dummysensor.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/stdlib/SDL_crc16.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/stdlib/SDL_crc32.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/stdlib/SDL_getenv.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/stdlib/SDL_iconv.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/stdlib/SDL_malloc.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/stdlib/SDL_mslibc.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/stdlib/SDL_qsort.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/stdlib/SDL_stdlib.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/stdlib/SDL_string.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/stdlib/SDL_strtokr.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/thread/SDL_thread.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/thread/pthread/SDL_syscond.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/thread/pthread/SDL_sysmutex.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/thread/pthread/SDL_syssem.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/thread/pthread/SDL_systhread.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/thread/pthread/SDL_systls.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/timer/SDL_timer.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/timer/switch/SDL_systimer.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/video/SDL_RLEaccel.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/video/SDL_blit.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/video/SDL_blit_0.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/video/SDL_blit_1.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/video/SDL_blit_A.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/video/SDL_blit_N.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/video/SDL_blit_auto.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/video/SDL_blit_copy.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/video/SDL_blit_slow.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/video/SDL_bmp.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/video/SDL_clipboard.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/video/SDL_egl.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/video/SDL_fillrect.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/video/SDL_pixels.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/video/SDL_rect.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/video/SDL_shape.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/video/SDL_stretch.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/video/SDL_surface.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/video/SDL_video.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/video/SDL_vulkan_utils.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/video/SDL_yuv.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/video/switch/SDL_switchkeyboard.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/video/switch/SDL_switchmouse.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/video/switch/SDL_switchopengles.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/video/switch/SDL_switchswkb.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/video/switch/SDL_switchtouch.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/video/switch/SDL_switchvideo.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/video/yuv2rgb/yuv_rgb.c" />
+	</files>
+</xml>

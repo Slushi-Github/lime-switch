@@ -1,0 +1,10 @@
+-main RunSwitch
+-neko ../run.n
+-cp .
+-cp ../src
+-lib lime
+-lib hxp
+-D lime
+-D lime-cffi
+-D tools
+-D optional-cffi

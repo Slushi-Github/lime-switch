@@ -1,0 +1,33 @@
+# Generated native build workspace
+/project/Build.xml
+/project/obj/
+/project/build/
+/project/toolchain/
+/project/src
+/project/include
+/project/lib
+
+# Root scratch/build output
+/build/
+
+# Application and tool output
+Export/
+*.nro
+*.nso
+*.elf
+*.nacp
+*.map
+
+# Compiled tools (run.n itself is shipped, like Lime)
+/tools/*.n
+/tools/*.exe
+/tools/obj/
+
+# Editor and OS files
+.DS_Store
+.DS_Store?
+*.swp
+*.userprefs
+.idea/
+*.iml
+.vscode/

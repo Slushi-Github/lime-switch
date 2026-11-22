@@ -1,0 +1,61 @@
+<xml>
+	<!--
+		lime-switch native overrides.
+
+		These files reopen the "lime" group and replace the original sources
+		with wrappers that keep the Linux code out of the Switch build (X11,
+		GLX, dlopen) and route SDL message boxes to libnx. filterout removes
+		the original translation unit when -D lime-switch is present.
+	-->
+
+	<echo value="Applying lime-switch native overrides"/>
+
+	<files id="lime">
+		<file name="src/backend/sdl/SDLWindow.cpp" filterout="lime-switch"/>
+		<file name="native/NXSDLWindow.cpp" if="lime-switch"/>
+
+		<file name="src/ui/WindowAppearance.cpp" filterout="lime-switch"/>
+		<file name="native/NXWindowAppearance.cpp" if="lime-switch"/>
+
+		<file name="src/system/System.cpp" filterout="lime-switch"/>
+		<file name="native/NXSystem.cpp" if="lime-switch"/>
+
+		<file name="src/graphics/opengl/OpenGLBindings.cpp" filterout="lime-switch"/>
+		<file name="native/NXOpenGLBindings.cpp" if="lime-switch"/>
+
+		<file name="native/NXVideoBackend.cpp" if="lime-switch"/>
+
+		<!-- Uncomment to log video backend opens and FFmpeg errors to stdout
+			(visible through nxlink -s). Off by default. -->
+		<!-- <compilerflag value="-DLIME_SWITCH_VIDEO_LOG" if="lime-switch"/> -->
+
+		<!-- Lime declares the lime_sdl_sound_* prims unconditionally in
+			NativeCFFI.hx; these no-op stubs silence the loader on Switch,
+			where SDL_sound is not built (audio is OpenAL Soft + Vorbis). -->
+		<file name="native/SDLSoundStubs.cpp" if="lime-switch"/>
+	</files>
+
+	<files id="native-toolkit-pixman">
+		<!--
+			devkitA64's assembler cannot parse the C headers that the nx
+			toolchain force-includes (-include NXPerformance.h /
+			NXSocketRuntime.h), so pixman's ARM64 NEON assembly cannot be
+			built. Excluding it and undefining USE_ARM_A64_NEON makes pixman
+			use its portable C paths instead.
+		-->
+		<compilerflag value="-UUSE_ARM_A64_NEON" if="lime-switch" />
+
+		<file name="lib/pixman/pixman/pixman-arma64-neon-asm-bilinear.S" filterout="lime-switch" />
+		<file name="lib/pixman/pixman/pixman-arma64-neon-asm.S" filterout="lime-switch" />
+		<file name="lib/pixman/pixman/pixman-arm-neon.c" filterout="lime-switch" />
+	</files>
+
+	<files id="native-toolkit-sdl_sound">
+		<!--
+			Lime's SDL_sound group only adds its bundled SDL headers. On Switch
+			SDL2 comes from devkitPro portlibs, so SDL.h lives in include/SDL2.
+		-->
+		<compilerflag value="-I${PORTLIBS_PATH}/include/SDL2" if="lime-switch" />
+		<compilerflag value="-I${PORTLIBS_PATH}/include" if="lime-switch" />
+	</files>
+</xml>
