@@ -8,6 +8,7 @@
 
 #include "../src/graphics/opengl/OpenGL.h"
 
+#include <string>
 #include <switch.h>
 
 #include <SDL_video.h>
@@ -105,15 +106,29 @@ extern "C" SDL_GLContext lime_switch_gl_create_context(SDL_Window* window) {
 }
 
 extern "C" int lime_switch_show_message_box(unsigned int flags, const char* title, const char* message, void* window) {
+	(void)flags;
+	(void)window;
 
 	// libnx only allows the error applet when running as a real application, not as an applet.
 	// If you try to call this from an applet, it will return in a crash. This check prevents that and returns a failure code instead.
-	if (appletGetAppletType () != AppletType_Application) {
+	if (appletGetAppletType() != AppletType_Application) {
 		return 2;
 	}
 
+	const char* safe_title = (title && title[0] != '\0') ? title : nullptr;
+	const char* safe_msg   = (message && message[0] != '\0') ? message : "";
+
+	std::string combined;
+	if (safe_title && safe_msg[0] != '\0') {
+		combined = std::string(safe_title) + "\n--------\n" + safe_msg;
+	} else if (safe_title) {
+		combined = safe_title;
+	} else {
+		combined = safe_msg;
+	}
+
 	ErrorApplicationConfig config;
-	Result rc = errorApplicationCreate(&config, message ? message : "", title);
+	Result rc = errorApplicationCreate(&config, combined.c_str(), "");
 
 	if (R_FAILED(rc)) {
 		return 1;
