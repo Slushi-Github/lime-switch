@@ -3,6 +3,7 @@
 #include <switch.h>
 #include <unistd.h>
 #include <cstdlib>
+#include <stdlib.h>
 
 // OpenAL-Soft on DevKitPro is built with its SDL2 backend, which needs SDL's
 // audio subsystem running before alcOpenDevice() can find a device.
@@ -244,6 +245,25 @@ extern "C" int main(int argc, char *argv[]) {
 	// its Switch video driver creates the GL context.
 	::if LIME_SWITCH_DESKTOP_GL::
 	SDL_SetHint("LIME_SWITCH_GL", "desktop");
+	::end::
+
+	// Mesa/NVK prints two lines to stderr on every Vulkan startup (the
+	// non-conformance warning and the WSI zero-copy notice). They work, but
+	// they are noise in nxlink logs, so silence those two specific notices by
+	// default via Mesa's own switches. overwrite=0: a project that set the
+	// variables itself keeps its choice.
+	//
+	// The conformance warning is an fprintf gated by
+	// MESA_VK_IGNORE_CONFORMANCE_WARNING. The zero-copy line goes through
+	// mesa_log(), whose output is selected by MESA_LOG: "null" matches no
+	// logger, so nothing is printed. (MESA_LOG_LEVEL does not exist in the
+	// prebuilt Mesa 25.0.7 libvulkan.a, and MESA_DEBUG does not gate
+	// mesa_logi() in release builds.) Note MESA_LOG=null silences the whole
+	// Mesa logger, errors included; Mesa failures that matter still surface
+	// as Vulkan error returns.
+	::if LIME_SWITCH_VULKAN::
+	setenv("MESA_VK_IGNORE_CONFORMANCE_WARNING", "1", 0);
+	setenv("MESA_LOG", "null", 0);
 	::end::
 
 	#ifndef LIME_SWITCH_NO_ROMFS

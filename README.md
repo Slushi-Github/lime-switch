@@ -224,9 +224,46 @@ SDL reads the define when it creates the context, so no native rebuild is needed
 
 Compatibility profile is used on purpose: Lime/OpenFL shaders are GLSL 1.10/1.20, which a core profile rejects.
 
+### Vulkan (opt-in)
+
+`liblime.a` is built once with **OpenGL and Vulkan in the same archive** (SDL's Switch Vulkan backend plus Lime's `VKRenderer`). Enabling Vulkan never requires rebuilding the native library; only the app changes:
+
+```xml
+<haxedef name="lime_vulkan" />
+```
+
+That define does two things for the app build:
+
+* the Haxe side compiles Lime's Vulkan classes (`VulkanRenderContext`, `VKSurface`, ...);
+* the final NRO link adds `project/build/vulkan/lib/libvulkan.a` plus its dependencies (`expat`, `zstd`).
+
+Apps without the define never link `libvulkan.a`, and SDL falls back to OpenGL.
+
+The static runtime (loaderless NVK built from `mesa-switch`, with `VK_NN_vi_surface`) must be staged once:
+
+```bash
+./tools/build-mesa.sh              # builds with Docker, or...
+MESA_SWITCH_PREBUILT=/path/to/nvk ./tools/build-mesa.sh --force
+```
+
+It writes `project/build/vulkan/lib/libvulkan.a` and `include/vulkan/` (git-ignored). Presentations go through `vkCreateViSurfaceNN` on libnx's default `NWindow`.
+
+#### Vulkan credits
+
+This path exists thanks to:
+
+* [mesa-switch](https://github.com/danfromtico/mesa-switch) (danfromtico): loaderless Mesa/NVK for Horizon and its `VK_NN_vi_surface` WSI.
+* [Mesa / NVK](https://www.mesa3d.org/): the NVK Vulkan driver and the `nv50_ir` Maxwell backend needed by the Switch's GM20B.
+* [nxvk](https://github.com/PalindromicBreadLoaf/nxvk) (PalindromicBreadLoaf): the Horizon port of NVK these builds derive from.
+* [nvk-switch](https://github.com/jhuz0/nvk-switch) (jhuz0): the prebuilt `libvulkan.a` staged by `tools/build-mesa.sh`. Its loader shim enables NVK on the Switch GPU (`NVK_I_WANT_A_BROKEN_VULKAN_DRIVER`) and provides the loader-style entry points Lime needs.
+* [libnx](https://github.com/switchbrew/libnx) and [devkitPro](https://devkitpro.org/): `NWindow`/`vi`, the `VK_NN_vi_surface` headers and the toolchain.
+
+NVK treats the Switch's integrated Maxwell GPU as non-conformant, so this is an experimental driver.
+
+
 ### Applet-mode guard (opt-in)
 
-Applet mode (the one the Album uses) gives the process less memory than a full application. Large applications can run out of memory there and take the console down. To refuse to start in applet mode:
+Applet mode (the one the Album uses) gives the process less memory than a full application. Large applications can run out of memory there and take the console down. To refuse to start in applet mode define the following:
 
 ```xml
 <haxedef name="LIME_SWITCH_NO_APPLET" />

@@ -12,6 +12,10 @@
 #include <switch.h>
 
 #include <SDL_video.h>
+#include <SDL_vulkan.h>
+
+#include <stdint.h>
+#include <string.h>
 
 extern "C" int lime_switch_show_message_box(unsigned int flags, const char* title, const char* message, void* window);
 
@@ -24,6 +28,17 @@ extern "C" SDL_GLContext lime_switch_gl_create_context(SDL_Window* window);
 
 #define SDL_GL_CreateContext lime_switch_gl_create_context
 
+// mesa-switch's prebuilt Mesa 25.0.7 NVK is older than the upstream Tegra fix
+// that flags sysmem memory types as DEVICE_LOCAL. On this UMA console every
+// allocation is device-local, but Lime's memory type search matches the flag
+// exactly and otherwise fails with "Failed to find a compatible Vulkan memory
+// type" for every image. Wrap the vkGetInstanceProcAddr pointer SDL hands out
+// so vkGetPhysicalDeviceMemoryProperties reports the flag when the driver omits
+// it. Drivers that already report it are passed through untouched.
+extern "C" void* lime_switch_vulkan_get_instance_proc_addr();
+
+#define SDL_Vulkan_GetVkGetInstanceProcAddr lime_switch_vulkan_get_instance_proc_addr
+
 #ifdef HX_LINUX
 #undef HX_LINUX
 #endif
@@ -32,6 +47,136 @@ extern "C" SDL_GLContext lime_switch_gl_create_context(SDL_Window* window);
 #include "../src/backend/sdl/SDLWindow.cpp"
 
 #undef SDL_GL_CreateContext
+#undef SDL_Vulkan_GetVkGetInstanceProcAddr
+
+namespace {
+
+	// Layout mirrors VkPhysicalDeviceMemoryProperties. Spelled out here instead
+	// of including <vulkan/vulkan.h> so this override does not depend on the
+	// staged Khronos headers.
+	const unsigned int LIME_SWITCH_VK_MAX_MEMORY_TYPES = 32;
+	const unsigned int LIME_SWITCH_VK_MAX_MEMORY_HEAPS = 16;
+	const unsigned int LIME_SWITCH_VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT = 0x00000001u;
+	const unsigned int LIME_SWITCH_VK_MEMORY_HEAP_DEVICE_LOCAL_BIT = 0x00000001u;
+
+	struct LimeSwitchVkMemoryType {
+
+		unsigned int propertyFlags;
+		unsigned int heapIndex;
+
+	};
+
+	struct LimeSwitchVkMemoryHeap {
+
+		uint64_t size;
+		unsigned int flags;
+
+	};
+
+	struct LimeSwitchVkPhysicalDeviceMemoryProperties {
+
+		unsigned int memoryTypeCount;
+		LimeSwitchVkMemoryType memoryTypes[LIME_SWITCH_VK_MAX_MEMORY_TYPES];
+		unsigned int memoryHeapCount;
+		LimeSwitchVkMemoryHeap memoryHeaps[LIME_SWITCH_VK_MAX_MEMORY_HEAPS];
+
+	};
+
+	typedef void (*LimeSwitchVoidFunction)();
+	typedef LimeSwitchVoidFunction (*LimeSwitchGetInstanceProcAddr)(void*, const char*);
+	typedef void (*LimeSwitchGetPhysicalDeviceMemoryProperties)(void*, LimeSwitchVkPhysicalDeviceMemoryProperties*);
+
+	LimeSwitchGetInstanceProcAddr lime_switch_real_get_instance_proc_addr = NULL;
+	void* lime_switch_memory_properties_instance = NULL;
+
+	void lime_switch_get_physical_device_memory_properties (void* physicalDevice, LimeSwitchVkPhysicalDeviceMemoryProperties* properties) {
+
+		if (lime_switch_real_get_instance_proc_addr == NULL) {
+
+			return;
+
+		}
+
+		LimeSwitchGetPhysicalDeviceMemoryProperties getProperties =
+			(LimeSwitchGetPhysicalDeviceMemoryProperties)lime_switch_real_get_instance_proc_addr (lime_switch_memory_properties_instance,
+				"vkGetPhysicalDeviceMemoryProperties");
+
+		if (getProperties == NULL) {
+
+			return;
+
+		}
+
+		getProperties (physicalDevice, properties);
+
+		if (properties == NULL || properties->memoryTypeCount == 0) {
+
+			return;
+
+		}
+
+		for (unsigned int i = 0; i < properties->memoryTypeCount && i < LIME_SWITCH_VK_MAX_MEMORY_TYPES; ++i) {
+
+			if (properties->memoryTypes[i].propertyFlags & LIME_SWITCH_VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT) {
+
+				return;
+
+			}
+
+		}
+
+		for (unsigned int i = 0; i < properties->memoryTypeCount && i < LIME_SWITCH_VK_MAX_MEMORY_TYPES; ++i) {
+
+			properties->memoryTypes[i].propertyFlags |= LIME_SWITCH_VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
+
+		}
+
+		for (unsigned int i = 0; i < properties->memoryHeapCount && i < LIME_SWITCH_VK_MAX_MEMORY_HEAPS; ++i) {
+
+			properties->memoryHeaps[i].flags |= LIME_SWITCH_VK_MEMORY_HEAP_DEVICE_LOCAL_BIT;
+
+		}
+
+	}
+
+	LimeSwitchVoidFunction lime_switch_get_instance_proc_addr (void* instance, const char* name) {
+
+		if (lime_switch_real_get_instance_proc_addr == NULL) {
+
+			return NULL;
+
+		}
+
+		LimeSwitchVoidFunction result = lime_switch_real_get_instance_proc_addr (instance, name);
+
+		if (result != NULL && instance != NULL && name != NULL && strcmp (name, "vkGetPhysicalDeviceMemoryProperties") == 0) {
+
+			lime_switch_memory_properties_instance = instance;
+			return (LimeSwitchVoidFunction)lime_switch_get_physical_device_memory_properties;
+
+		}
+
+		return result;
+
+	}
+
+}
+
+extern "C" void* lime_switch_vulkan_get_instance_proc_addr () {
+
+	void* raw = SDL_Vulkan_GetVkGetInstanceProcAddr ();
+
+	lime_switch_real_get_instance_proc_addr = (LimeSwitchGetInstanceProcAddr)raw;
+
+	if (lime_switch_real_get_instance_proc_addr == NULL) {
+
+		return NULL;
+
+	}
+
+	return (void*)(LimeSwitchVoidFunction)lime_switch_get_instance_proc_addr;
+
+}
 
 namespace {
 	typedef const unsigned char* (*GLGetString)(unsigned int name);

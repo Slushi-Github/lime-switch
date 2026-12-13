@@ -40,6 +40,16 @@
 	<set name="LIME_OPENAL" value="1" />
 	<set name="LIME_OPENALSOFT" value="1" />
 
+	<!--
+		Vulkan and OpenGL coexist in the same liblime.a. Lime 8.4's
+		SDLWindow/ExternalInterface already contain the Vulkan code path
+		unconditionally, so the library is built once with Vulkan support
+		compiled in. Apps that do not want Vulkan simply do not pass
+		-Dlime_vulkan: they never link libvulkan.a and the window falls back
+		to OpenGL at runtime. No liblime.a rebuild is needed to toggle it.
+	-->
+	<set name="LIME_VULKAN" value="1" />
+
 	<set name="NATIVE_TOOLKIT_PATH" value="lib" unless="NATIVE_TOOLKIT_PATH" />
 
 	<!--
@@ -59,6 +69,15 @@
 	<files id="lime">
 
 		<compilerflag value="-std=c++11" />
+		<!-- Vulkan and OpenGL coexist: ExternalInterface.cpp must compile the
+			real lime_vulkan_renderer_* bindings (not the stubs) in every
+			liblime.a. Apps that do not pass -Dlime_vulkan still work; they
+			just never create a Vulkan window and never link libvulkan.a. -->
+		<compilerflag value="-DLIME_VULKAN" if="LIME_VULKAN" />
+		<!-- Mesa's Khronos headers + VK_NN_vi_surface (NWindow WSI). Kept at
+			group level because ExternalInterface.cpp includes VKRenderer.h. -->
+		<compilerflag value="-Ibuild/vulkan/include" if="LIME_VULKAN" />
+		<compilerflag value="-DVK_USE_PLATFORM_VI_NN" if="LIME_VULKAN" />
 		<!-- newlib hides POSIX declarations such as fdopen() with
 			-std=c++11 (__STRICT_ANSI__); keep them visible. -->
 		<compilerflag value="-D_POSIX_C_SOURCE=200809L" />
@@ -175,6 +194,10 @@
 			<file name="src/utils/compress/Zlib.cpp" />
 		</section>
 
+		<section if="LIME_VULKAN">
+			<file name="src/graphics/vulkan/VKRenderer.cpp" />
+		</section>
+
 		<file name="src/app/ApplicationEvent.cpp" />
 		<file name="src/graphics/Image.cpp" />
 		<file name="src/graphics/ImageBuffer.cpp" />
@@ -186,6 +209,11 @@
 		<file name="src/math/Rectangle.cpp" />
 		<file name="src/math/Vector2.cpp" />
 		<file name="src/media/AudioBuffer.cpp" />
+		<file name="src/media/AudioInputPermission.cpp" />
+		<file name="src/media/CameraCapture.cpp" />
+		<file name="src/media/CameraCaptureBindings.cpp" />
+		<file name="src/media/VoiceCapture.cpp" />
+		<file name="src/media/VoiceCaptureBindings.cpp" />
 		<file name="src/media/containers/WAV.cpp" />
 		<file name="src/media/video/VideoDecoder.cpp" />
 		<file name="src/media/video/VideoDecoderBindings.cpp" />
@@ -202,7 +230,9 @@
 		<file name="src/system/SecureRandom.cpp" />
 		<file name="src/system/SensorEvent.cpp" />
 		<file name="src/system/System.cpp" />
+		<file name="src/system/SystemFiles.cpp" />
 		<file name="src/system/ValuePointer.cpp" />
+		<file name="src/ui/DragEvent.cpp" />
 		<file name="src/ui/DropEvent.cpp" />
 		<file name="src/ui/GamepadEvent.cpp" />
 		<file name="src/ui/WebViewBindings.cpp" />

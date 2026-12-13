@@ -27,6 +27,15 @@
 		-->
 		<compilerflag value="-DSDL_VIDEO_STATIC_ANGLE" />
 
+		<!--
+			Vulkan support is compiled into liblime.a unconditionally so the
+			library never has to be rebuilt to toggle it. The app opts in at
+			link time with -Dlime_vulkan (see SwitchLinker), which is the only
+			thing that pulls mesa-switch's libvulkan.a into the NRO.
+		-->
+		<compilerflag value="-DSDL_VIDEO_VULKAN=1" />
+		<compilerflag value="-DVK_USE_PLATFORM_VI_NN=1" />
+
 		<file name="${LIME_SWITCH_LIBS}/sdl/src/SDL.c" />
 		<file name="${LIME_SWITCH_LIBS}/sdl/src/SDL_assert.c" />
 		<file name="${LIME_SWITCH_LIBS}/sdl/src/SDL_dataqueue.c" />
@@ -170,6 +179,7 @@
 		<file name="${LIME_SWITCH_LIBS}/sdl/src/video/switch/SDL_switchswkb.c" />
 		<file name="${LIME_SWITCH_LIBS}/sdl/src/video/switch/SDL_switchtouch.c" />
 		<file name="${LIME_SWITCH_LIBS}/sdl/src/video/switch/SDL_switchvideo.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/video/switch/SDL_switchvulkan.c" />
 		<file name="${LIME_SWITCH_LIBS}/sdl/src/video/yuv2rgb/yuv_rgb.c" />
 	</files>
 </xml>
