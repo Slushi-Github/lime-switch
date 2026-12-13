@@ -1,5 +1,6 @@
 package switchlib;
 
+import haxe.io.Bytes;
 import sys.io.File;
 import sys.FileSystem;
 import DateTools;
@@ -21,6 +22,7 @@ import lime.tools.IconHelper;
 import lime.tools.Orientation;
 import lime.tools.PlatformTarget;
 import lime.tools.ProjectHelper;
+import switchlib.download.SwitchSha256;
 
 using StringTools;
 
@@ -177,7 +179,7 @@ class SwitchPlatform extends PlatformTarget
 
 		if (!FileSystem.exists(hxml))
 		{
-			Log.error('lime-switch: missing Haxe build file at $hxml (run update first)');
+			Log.error('lime-switch: Missing Haxe build file at $hxml (run update first)');
 		}
 
 		// Lime always adds -D no-compilation to the generated HXML so that the
@@ -260,6 +262,25 @@ class SwitchPlatform extends PlatformTarget
 	*/
 	public override function deploy():Void
 	{
+		// `haxelib run lime deploy switch -args --assets-only` regenerates just the
+		// asset archive and its signature table, without needing an NRO.
+		final assetsOnly = additionalArguments.indexOf("--assets-only") != -1
+			|| project.targetFlags.exists("assets-only");
+
+		Log.info("lime-switch: assetsOnly = " + assetsOnly);
+
+		if (assetsOnly)
+		{
+			if (!hasStagedAssets())
+			{
+				Log.error('lime-switch: --assets-only requires staged assets (build with LIME_SWITCH_ROOT_PATH first)');
+				return;
+			}
+
+			packageAssets();
+			return;
+		}
+
 		final nroPath = Path.combine(applicationDirectory, project.app.file + ".nro");
 
 		if (!FileSystem.exists(nroPath))
@@ -272,7 +293,7 @@ class SwitchPlatform extends PlatformTarget
 		// `zip`. Check before staging the assets, not after copying them.
 		if (System.hostPlatform != HostPlatform.WINDOWS && !commandAvailable("zip"))
 		{
-			Log.error('lime-switch: the "zip" program is required to create the deploy package (install it with your package manager)');
+			Log.error('lime-switch: The "zip" program is required to create the deploy package (install it with your package manager)');
 		}
 
 		final deployDirectory = Path.combine(targetDirectory, DEPLOY_DIRECTORY);
@@ -306,7 +327,7 @@ class SwitchPlatform extends PlatformTarget
 			FileSystem.deleteFile(zipPath);
 		}
 
-		Log.info("lime-switch: packaging " + zipPath);
+		Log.info("lime-switch: Packaging " + zipPath);
 
 		try
 		{
@@ -314,20 +335,303 @@ class SwitchPlatform extends PlatformTarget
 		}
 		catch (e:Dynamic)
 		{
-			Log.error('lime-switch: could not create the package: $e');
+			Log.error('lime-switch: Could not create the package: $e');
 		}
 
 		System.removeDirectory(stagingDirectory);
 
 		if (!FileSystem.exists(zipPath))
 		{
-			Log.error("lime-switch: the package was not created. On Linux and macOS this command needs the `zip` program (install it with your package manager).");
+			Log.error("lime-switch: The package was not created. On Linux and macOS this command needs the `zip` program (install it with your package manager).");
 		}
 
 		final stat = FileSystem.stat(zipPath);
 		final sizeMB = Math.round((stat.size / 1024.0 / 1024.0) * 100) / 100;
 
-		Log.info('lime-switch: package created at $zipPath ($sizeMB MB)');
+		Log.info('lime-switch: Package created at $zipPath ($sizeMB MB)');
+	}
+
+	/**
+		Creates `<App>-assets.zip` and `assets-table.txt` in the deploys folder.
+
+		The ZIP carries a small signature file (default `assets.sha256`) whose
+		only content is an "assets id": a stable hash of the staged files. The
+		table maps the application version to that id and to the SHA-256 of the
+		ZIP, so the app can tell whether its installed assets are current.
+
+		The id cannot be the ZIP hash: a file inside the archive cannot contain
+		the hash of that archive, because adding it would change the hash.
+	**/
+	private function packageAssets():Void
+	{
+		if (!hasStagedAssets())
+		{
+			Log.error('lime-switch: No staged assets to package (run "lime build switch" first)');
+			return;
+		}
+
+		final sha256Command = findSha256Command();
+
+		if (sha256Command == null)
+		{
+			Log.error("lime-switch: No SHA-256 tool found (install coreutils for sha256sum, or shasum)");
+			return;
+		}
+
+		final romfsDirectory = Path.combine(switchAssetsDirectory, "romfs");
+		final signatureFile = getAssetsSignatureFile();
+		final version = getAssetsVersion();
+		final assetsId = computeAssetsId(romfsDirectory, signatureFile);
+
+		File.saveContent(Path.combine(romfsDirectory, signatureFile), assetsId + "\n");
+
+		final deployDirectory = Path.combine(targetDirectory, DEPLOY_DIRECTORY);
+		System.mkdir(deployDirectory);
+
+		final zipPath = Path.combine(deployDirectory, project.app.file + "-assets.zip");
+
+		if (FileSystem.exists(zipPath))
+		{
+			FileSystem.deleteFile(zipPath);
+		}
+
+		Log.info("lime-switch: Packaging assets into " + zipPath);
+		
+		// System.compress can hang silently on some systems; we log before/after.
+		Log.info("lime-switch: Compressing...");
+		var zipSuccess = false;
+		try
+		{
+			System.compress(romfsDirectory, zipPath);
+			zipSuccess = FileSystem.exists(zipPath) && FileSystem.stat(zipPath).size > 0;
+		}
+		catch (e:Dynamic)
+		{
+			zipSuccess = false;
+		}
+
+		if (!zipSuccess)
+		{
+			Log.error("lime-switch: The asset package was not created");
+			return;
+		}
+
+		Log.info("lime-switch: Computing SHA-256...");
+		final sha256 = computeFileSha256(sha256Command, zipPath);
+		Log.info('lime-switch: SHA-256 = $sha256');
+		
+		final tablePath = Path.combine(deployDirectory, "assets-table.txt");
+
+		Log.info('lime-switch: Updating assets table at $tablePath');
+		updateAssetsTable(tablePath, version, assetsId, sha256);
+		Log.info("lime-switch: Assets table updated");
+
+		final stat = FileSystem.stat(zipPath);
+		final sizeMB = Math.round((stat.size / 1024.0 / 1024.0) * 100) / 100;
+
+		Log.info('lime-switch: Assets package created at $zipPath ($sizeMB MB)');
+		Log.info('lime-switch: Version $version');
+		Log.info('lime-switch: Signature table updated at $tablePath');
+		Sys.println("");
+		Sys.println("Paste this into Project.xml so the app can detect old assets:");
+		Sys.println("  <haxedef name=\"LIME_SWITCH_DOWNLOAD_ASSETS_SHA256\" value=\"" + assetsId + "\" />");
+	}
+
+	private function getAssetsSignatureFile():String
+	{
+		final value = getDefine("LIME_SWITCH_DOWNLOAD_ASSETS_SIGNATURE_FILE");
+
+		return (value != null && StringTools.trim(value) != "") ? StringTools.trim(value) : "assets.sha256";
+	}
+
+	private function getAssetsVersion():String
+	{
+		final value = getDefine("LIME_SWITCH_DOWNLOAD_ASSETS_VERSION");
+
+		if (value != null && StringTools.trim(value) != "")
+			return StringTools.trim(value);
+
+		if (project.meta != null && project.meta.version != null && project.meta.version != "")
+			return project.meta.version;
+
+		return "0.0.0";
+	}
+
+	private function getDefine(name:String):String
+	{
+		try
+		{
+			if (project.defines != null && project.defines.exists(name))
+			{
+				final value:Dynamic = project.defines.get(name);
+
+				if (value != null)
+					return Std.string(value);
+			}
+		}
+		catch (e:Dynamic) {}
+
+		try
+		{
+			final env = Sys.getEnv(name);
+
+			if (env != null && StringTools.trim(env) != "")
+				return env;
+		}
+		catch (e:Dynamic) {}
+
+		return null;
+	}
+
+	/**
+		Stable hash of the staged files (path, size and modification time).
+		Cheap, and it changes whenever the assets really change.
+	**/
+	private static function computeAssetsId(directory:String, signatureFile:String):String
+	{
+		final entries = new Array<String>();
+
+		collectAssetEntries(directory, "", signatureFile, entries);
+
+		entries.sort(function(a, b)
+		{
+			return (a < b) ? -1 : ((a > b) ? 1 : 0);
+		});
+
+		final sha = new SwitchSha256();
+
+		for (entry in entries)
+		{
+			final bytes = Bytes.ofString(entry + "\n");
+			sha.update(bytes, 0, bytes.length);
+		}
+
+		return SwitchSha256.hex(sha.digest()).toLowerCase().substr(0, 16);
+	}
+
+	private static function collectAssetEntries(root:String, relative:String, signatureFile:String, out:Array<String>):Void
+	{
+		final directory = (relative == "") ? root : Path.combine(root, relative);
+
+		for (name in FileSystem.readDirectory(directory))
+		{
+			if (relative == "" && name == signatureFile)
+				continue;
+
+			final next = (relative == "") ? name : relative + "/" + name;
+			final full = Path.combine(root, next);
+
+			if (FileSystem.isDirectory(full))
+			{
+				collectAssetEntries(root, next, signatureFile, out);
+			}
+			else
+			{
+				final stat = FileSystem.stat(full);
+				out.push(next + "|" + stat.size + "|" + stat.mtime.getTime());
+			}
+		}
+	}
+
+		/**
+	 * Returns the name of the SHA-256 tool available on this host,
+	 * or null if none is installed.
+	 */
+	private static function findSha256Command():String
+	{
+		final candidates = switch (System.hostPlatform)
+		{
+			case HostPlatform.WINDOWS: ["certutil"];
+			case HostPlatform.MAC: ["shasum", "sha256sum"];
+			default: ["sha256sum", "shasum"];
+		}
+
+		for (command in candidates)
+		{
+			if (commandAvailable(command))
+				return command;
+		}
+
+		return null;
+	}
+
+	private static function computeFileSha256(command:String, path:String):String
+	{
+		final args = switch (command)
+		{
+			case "certutil": ["-hashfile", path.replace("/", "\\"), "SHA256"];
+			case "shasum": ["-a", "256", path];
+			default: [path];
+		}
+
+		final proc = new sys.io.Process(command, args);
+		final output = proc.stdout.readAll().toString();
+		final error = proc.stderr.readAll().toString();
+		final code = proc.exitCode();
+		proc.close();
+
+		if (code != 0)
+			throw 'lime-switch: $command failed with exit code $code: $error $output';
+
+		final pattern = ~/^[0-9a-f]{64}$/;
+
+		for (line in output.split("\n"))
+		{
+			final trimmed = line.trim();
+
+			// certutil prints the hash on its own line (older Windows versions
+			// separate the bytes with spaces); the others print "<hash>  <file>".
+			final candidate = (command == "certutil" ? trimmed.replace(" ", "") : trimmed.split(" ")[0]).toLowerCase();
+
+			if (pattern.match(candidate))
+				return candidate;
+		}
+
+		throw 'lime-switch: could not read the hash from $command output: $output';
+	}
+
+	/**
+		Rewrites the table keeping one row per version, replacing the row for
+		`version` when it already exists.
+	**/
+	private static function updateAssetsTable(path:String, version:String, assetsId:String, sha256:String):Void
+	{
+		var rows = new Array<String>();
+
+		if (FileSystem.exists(path))
+		{
+			for (line in File.getContent(path).split("\n"))
+			{
+				var trimmed = StringTools.trim(line);
+
+				if (trimmed == "" || StringTools.startsWith(trimmed, "#"))
+					continue;
+
+				var fields = new Array<String>();
+
+				for (field in trimmed.split("\t").join(" ").split(" "))
+				{
+					if (field != "")
+						fields.push(field);
+				}
+
+				if (fields.length < 2 || fields[0] == version)
+					continue;
+
+				rows.push(fields[0] + " " + fields[1] + ((fields.length > 2) ? " " + fields[2] : ""));
+			}
+		}
+
+		rows.push(version + " " + assetsId + " " + sha256);
+
+		var content = "# app version   assets id        sha256 of the archive\n";
+
+		for (row in rows)
+		{
+			content += row + "\n";
+		}
+
+		File.saveContent(path, content);
 	}
 
 	public override function display():Void
@@ -366,7 +670,7 @@ class SwitchPlatform extends PlatformTarget
 		final projectPath = Path.combine(ownPath, NATIVE_PROJECT_DIRECTORY);
 		final library = getLimeLibraryPath();
 
-		Log.info("Preparing Lime native build for Nintendo Switch...");
+		Log.info("lime-switch: Preparing Lime native build for Nintendo Switch...");
 
 		if (hxcppPath == null || hxcppPath == "")
 		{
@@ -409,7 +713,7 @@ class SwitchPlatform extends PlatformTarget
 			return;
 		}
 
-		Log.info("Building liblime.a for Nintendo Switch...");
+		Log.info("lime-switch: Building liblime.a for Nintendo Switch...");
 
 		var exitCode = runHxcpp(hxcppPath, projectPath, hxcppFlags(), "Build.xml");
 
@@ -552,7 +856,7 @@ class SwitchPlatform extends PlatformTarget
 
 		if (externalRoot != null)
 		{
-			Log.warn('lime-switch: LIME_SWITCH_ROOT_PATH is set to "$externalRoot"; assets are staged in $romfsDirectory and will NOT be embedded in the NRO file. Copy that folder to the SD card yourself.');
+			Log.warn('lime-switch: LIME_SWITCH_ROOT_PATH is set to "$externalRoot"; assets are staged in $romfsDirectory and will NOT be embedded in the NRO file. Copy its contents into $externalRoot/APP_CONTENT.');
 		}
 
 		for (asset in project.assets)
@@ -685,9 +989,30 @@ class SwitchPlatform extends PlatformTarget
 		// The project icon may be too small or in a format Lime cannot convert
 		// (16x16 palette PNGs are common in Flixel demos), so keep trying with
 		// the remaining candidates, ending with Lime's default SVG.
-		for (icon in icons)
+		//
+		// Lime lets a project icon override the ones haxelibs contribute through
+		// `priority`, where a higher value wins, but these candidates are tried
+		// in order and the first one that converts is kept. Flixel adds its own
+		// logo with priority -10, so without sorting, that logo is tried before
+		// the project's own <icon> and wins. The sort is stable: icons with the
+		// same priority keep the order they were declared in.
+		final order:Array<Int> = [for (i in 0...icons.length) i];
+
+		order.sort(function (a, b)
 		{
-			if (createIconFrom(icon, pngPath, jpgPath, context))
+			final difference = icons[b].priority - icons[a].priority;
+
+			if (difference != 0)
+			{
+				return difference;
+			}
+
+			return a - b;
+		});
+
+		for (index in order)
+		{
+			if (createIconFrom(icons[index], pngPath, jpgPath, context))
 			{
 				return;
 			}
@@ -1006,7 +1331,8 @@ class SwitchPlatform extends PlatformTarget
 	 * 
 	 * `LIME_SWITCH_ROOT_PATH` is normally `sdmc:/switch/<App>`, so the folder
 	 * inside `COPY_CONTENT_TO_SD` mirrors that path relative to the SD root
-	 * and the whole thing can be copied to the card in one go.
+	 * and the whole thing can be copied to the card in one go. Assets live in
+	 * the `APP_CONTENT` subfolder, next to `LimeSwitchData`.
 	 * 
 	 * @return The layout
 	 */
@@ -1038,13 +1364,13 @@ class SwitchPlatform extends PlatformTarget
 
 			if (path != "")
 			{
-				return {relative: path, target: "sdmc:/" + path};
+				return {relative: path + "/APP_CONTENT", target: "sdmc:/" + path + "/APP_CONTENT"};
 			}
 		}
 
 		// Not an SD path (or empty): keep a predictable folder and write the
 		// exact path from the project in the instructions.
-		return {relative: "switch/" + project.app.file, target: configured};
+		return {relative: "switch/" + project.app.file + "/APP_CONTENT", target: configured + "/APP_CONTENT"};
 	}
 
 	/**
@@ -1166,7 +1492,7 @@ class SwitchPlatform extends PlatformTarget
 		{
 			lines.push("");
 			lines.push("IMPORTANT: this app only runs in application mode.");
-			lines.push("  Do not launch it from the Album. Start the homebrew menu from a game");
+			lines.push("  Do not launch it from the Album. Start the homebrew menu from a app");
 			lines.push("  instead (hold R while starting a title) and launch " + appName + " from");
 			lines.push("  there. In applet mode it shows a notice and closes, because it needs");
 			lines.push("  the extra memory of a full application.");

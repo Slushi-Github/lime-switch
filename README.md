@@ -63,32 +63,32 @@ Lime's checkout stays untouched: lime-switch provides the `switch` handler, buil
 - Neko, used by `run.n`, `haxelib run` and hxcpp's build tool.
 - `haxelib`.
 - `git` and `make`.
-- [Lime](https://github.com/openfl/lime) 8.3.2 or newer (tested with 8.4.0 `develop`). Use a checkout or release that already registers the `switch` handler.
+- [Lime](https://github.com/openfl/lime) 8.4.0 `develop` (The 8.4.0 version it's not on Haxelib yet), Or a checkout or release that already registers the `switch` handler.
 - [libhxcpp](https://github.com/openfl/libhxcpp), **not** stock hxcpp.
 - [HxNXRuntime](https://github.com/Slushi-Github/HxNXRuntime).
-- Lime's command-line dependencies: `format`, `hxp` and `crossbyte`. A `haxelib install lime` pulls them automatically; for a `haxelib dev lime` checkout, install them yourself.
+- Lime's command-line dependencies: `format`, `hxp` and `crossbyte`.
 - Optional: [hx_libnx](https://github.com/Slushi-Github/hx_libnx) if the project uses libnx bindings directly from Haxe.
 
-On Windows, run the `haxelib`/`lime` commands from the devkitPro MSYS2 shell. The final NRO step needs GNU `make` and `sh`, which come from it, you can also add the DevKitPro bin things to your PATH.
+On Windows, run the `haxelib`/`lime` commands from the devkitPro MSYS2 shell. The final NRO step needs GNU `make` and `sh`, which come from it, you can also add the DevKitPro things to your PATH.
 
 Before any Haxe or native work, lime-switch checks `DEVKITPRO`, libnx, the devkitA64 tools, the Switch portlibs, `haxe`, `make`/`sh` and the required haxelibs. Every missing piece is listed at once and the build stops before the Haxe pass and before `make`, instead of failing later with a linker error.
 
 ### DevKitPro
 
-Install devkitPro with the `switch-dev` group and set `DEVKITPRO`. The target uses these packages:
+[Install devkitPro](https://devkitpro.org/wiki/Getting_Started) with the `switch-dev` group and set `DEVKITPRO`. The target uses these packages:
 
 | Package | Used for |
 |---|---|
-| `switch-dev` | devkitA64, libnx, `switch_rules`, `switch-tools` (`nxlink`), pkg-config |
+| `switch-dev` | devkitA64, libnx, `switch_rules`, `switch-tools` (`nxlink`), `switch-pkg-config` |
 | `switch-mesa` | EGL and `glapi` (Mesa on the console; pulls `switch-libdrm_nouveau`) |
 | `switch-openal-soft` | OpenAL Soft output |
 | `switch-libvorbis` | Vorbis decoding (`vorbis`, `vorbisfile`, pulls `switch-libogg`) |
 | `switch-libjpeg-turbo` | JPEG images |
-| `switch-ffmpeg` | Video backend (`avformat`, `avcodec`, `swscale`, `swresample`, `avutil`, pulls `switch-dav1d`) |
+| `switch-ffmpeg` | Video backend (`avformat`, `avcodec`, `swscale`, `swresample`, `avutil`; pulls `switch-dav1d`, `switch-bzip2`, `switch-libass`, `switch-libfribidi`, `switch-freetype`) |
 | `switch-harfbuzz` | Text shaping (pulls `switch-freetype`) |
-| `switch-sdl2` | SDL2 headers and OpenAL Soft's SDL2 backend. Pulled by `switch-openal-soft`; **not** linked as `-lSDL2` |
+| `switch-sdl2` | SDL2 headers for Lime's SDL backend sources. Pulled by `switch-openal-soft`; its `libSDL2.a` is **not** used, because SDL2 is compiled from the source submodule into `liblime.a` |
 
-Not everything comes from portlibs. Lime compiles its own bundled Cairo, pixman, FreeType, libpng, zlib and LZMA, so `switch-libpng` and `switch-freetype` are not required directly. bzip2, dav1d and the portlib freetype used by HarfBuzz/FFmpeg arrive transitively with `switch-ffmpeg` and `switch-harfbuzz`.
+Not everything comes from portlibs. Lime compiles its own bundled Cairo, pixman, FreeType, libpng, zlib and LZMA, so `switch-libpng` and `switch-freetype` are not required directly. bzip2, dav1d, libass, libfribidi and the portlib freetype used by HarfBuzz/FFmpeg also arrive transitively with `switch-ffmpeg` and `switch-harfbuzz`; only `avformat`, `avcodec`, `avutil`, `swscale` and `swresample` are linked from FFmpeg, so the extra packages are installed as dependencies but not passed as their own `-l` flags.
 
 ```bash
 pacman -S --needed switch-dev switch-mesa switch-openal-soft \
@@ -97,7 +97,7 @@ pacman -S --needed switch-dev switch-mesa switch-openal-soft \
 
 On Linux and macOS, prefix the command with `dkp-` and use `sudo` if your devkitPro installation requires it.
 
-This is essentially the `lime-nx` package list minus the SDL2 addons (`sdl2_image`, `sdl2_mixer`, `sdl2_net`, `sdl2_ttf`, `sdl2_gfx`), curl, opus, flac, modplug, mpg123 and webp.
+Compared with the `lime-nx` list, this drops the SDL2 addons (`sdl2_image`, `sdl2_mixer`, `sdl2_net`, `sdl2_ttf`, `sdl2_gfx`), `curl`, `opus`, `flac`, `modplug`, `mpg123`, `webp`, `glad`, `glm`, `cmake` and `libvorbisidec`: lime-switch uses SDL's OpenGL headers, its own bundled decoders and a plain `switch_rules` Makefile. The packages that `lime-nx` lists explicitly but are only needed here as dependencies (`switch-bzip2`, `switch-freetype`, `switch-libogg`, `switch-libdrm_nouveau`, `switch-zlib`, `switch-pkg-config`, `switch-tools`) are pulled in automatically.
 
 ## Installation
 
@@ -215,7 +215,7 @@ The define only removes lime-switch's `<window>` block; every other Switch defin
 
 ### Desktop OpenGL (opt-in)
 
-By default the app gets an OpenGL ES context (`OpenGL ES 3.2` with Mesa on the console). To request Mesa's desktop OpenGL 4.3 compatibility profile:
+By default the app gets an OpenGL ES 3.2 context on Switch. To request OpenGL 4.3 desktop compatibility profile, you can define:
 
 ```xml
 <haxedef name="LIME_SWITCH_DESKTOP_GL" />
@@ -246,6 +246,115 @@ To keep assets outside the NRO:
 
 Assets are then still staged in `Export/switch/bin/SWITCH_ASSETS/romfs` but are **not embedded**; copy that folder to the SD card yourself, or let `haxelib run lime deploy switch` put it in the package (see below). `LIME_SWITCH_ROOT_PATH` can also come from the environment.
 
+The same root holds writable data, so saves and other writable files land on the SD card too. Assets are read from `<root>/APP_CONTENT/`, and `applicationStorageDirectory` is set to `<root>/LimeSwitchData/<company>/<app>/`, the Switch equivalent of the desktop `<shared>/<company>/<app>/`; So something like Flixel's `FlxSave` climbs three levels from there, and saves end up in `<root>/LimeSwitchData/<company>/<app>/`. `Application.meta` is not available when the root is set, so the folder starts as `<root>/LimeSwitchData/<nro name>/` and is refined when the first window is created. A missing `APP_CONTENT` is reported with `window.alert` in application mode and through the crash handler in applet mode. Without the define, the writable root is the folder that contains the NRO (read from `Sys.programPath()`), while assets stay in RomFS.
+
+```text
+sdmc:/switch/MySwitchApp/
+├── APP_CONTENT/        assets (read by the app)
+└── LimeSwitchData/     saves and other writable data
+```
+
+### Downloading missing assets
+
+When `LIME_SWITCH_ROOT_PATH` is set and `<root>/APP_CONTENT/` does not exist, the app can fetch it instead of failing. The NRO then starts with a small download screen and begins the normal startup only after the archive has been extracted and validated:
+
+```xml
+<haxedef name="LIME_SWITCH_DOWNLOAD_ASSETS_URL" value="https://example.com/MySwitchApp-assets.zip" />
+```
+
+Only the URL is required. Every define starts with `LIME_SWITCH_DOWNLOAD_ASSETS_`:
+
+| Define | Required | Meaning |
+| --- | --- | --- |
+| `LIME_SWITCH_DOWNLOAD_ASSETS_URL` | yes | URL of the ZIP archive. |
+| `LIME_SWITCH_DOWNLOAD_ASSETS_TITLE` | no | Screen title. Defaults to `Downloading assets`. |
+| `LIME_SWITCH_DOWNLOAD_ASSETS_MESSAGE` | no | Extra line under the title, for credits or instructions. |
+| `LIME_SWITCH_DOWNLOAD_ASSETS_LOGO` | no | Image path **relative to the project root**. PNG/JPEG work; a broken image is ignored. |
+| `LIME_SWITCH_DOWNLOAD_ASSETS_SHA256` | no | Fixed SHA-256 of the archive (lowercase hex). Used when no signature URL is configured. |
+| `LIME_SWITCH_DOWNLOAD_ASSETS_BAR_COLORS` | no | Progress bar gradient, comma separated hex (`0x35D0F0,#4C9BE8,...`). At least two colours; anything else falls back to the default cyan -> violet. |
+| `LIME_SWITCH_DOWNLOAD_ASSETS_SIGNATURE_URL` | no | URL of the small text file listing the archive SHA-256 per app version. Enables the update check (see below). |
+| `LIME_SWITCH_DOWNLOAD_ASSETS_SIGNATURE_FILE` | no | Name of that file **inside `APP_CONTENT`**. Defaults to `assets.sha256`. |
+| `LIME_SWITCH_DOWNLOAD_ASSETS_OPTIONAL` | no | Lets the user skip an available update. Without it, updates are mandatory. |
+| `LIME_SWITCH_DOWNLOAD_ASSETS_RESTART` | no | After installing assets, shows a short notice and exits back to the homebrew menu. The user relaunches the app to finish with the new files. |
+| `LIME_SWITCH_DOWNLOAD_ASSETS_BACKGROUND` | no | Screen background colour (hex). Defaults to `0x101018` (dark blue-grey). |
+| `LIME_SWITCH_DOWNLOAD_ASSETS_TEXT_COLOR` | no | Global text colour for title, message, status, hint (hex). Defaults to `0xFFFFFF` (white). |
+| `LIME_SWITCH_DOWNLOAD_ASSETS_ERROR_COLOR` | no | Error/prompt text colour (hex). Defaults to `0xFF6B6B` (soft red). |
+
+The archive contains the contents of `APP_CONTENT`, either flat or inside a single top-level folder (that folder is stripped). Entries are extracted one by one, checking size and CRC-32 of each; a failure deletes the partial extraction. The extraction goes to `APP_CONTENT.tmp` and is renamed to `APP_CONTENT` only when every entry passed, so an interrupted download never leaves a half-written folder behind. The ZIP is deleted afterwards and startup continues with the normal preloader.
+
+With `LIME_SWITCH_DOWNLOAD_ASSETS_RESTART` defined, startup does **not** continue after installing the assets. The screen shows `Assets installed. Restart the app to finish.` for a moment and then the app exits, returning to the homebrew menu; launching it again starts normally with the new files. It only applies when something was actually installed, so an app whose assets are already up to date starts normally. This is useful when the game reads or caches files during startup that would otherwise stay stale until the next launch.
+
+The screen shows the download progress and then the extraction progress. If something fails it shows the error and stays there.
+
+Because the download screen is an OpenFL UI, this define only works in OpenFL builds. Building a bare Lime project with it stops the compilation with an error saying that build mode is not supported. In applet mode the screen is never shown; the missing `APP_CONTENT` is still reported through the crash handler.
+
+#### Checking for updates
+
+With `LIME_SWITCH_DOWNLOAD_ASSETS_SIGNATURE_URL` set, the app checks on every boot whether the installed assets belong to its own version. The remote file maps each app version to an assets id and to the SHA-256 of its archive:
+
+```
+# app version   assets id     sha256 of the archive
+1.2.0           2026-11-26    75dfb5bfad817f104c7087d72227ca664035e4bbe4d16c7e08fd6018c84e88bc
+1.3.0           2026-12-04    9c1e2b8f...
+```
+
+The third column is optional: without it the download is not verified, but the update check still works.
+
+A file with the same name (`LIME_SWITCH_DOWNLOAD_ASSETS_SIGNATURE_FILE`) must also be inside `APP_CONTENT`, so it travels inside the ZIP. That **local** copy holds just the assets id, one value:
+
+```
+2026-11-26
+```
+
+On boot the app reads the line for **its own** `Application.meta.version` and:
+
+- the ids match -> nothing happens, the app starts;
+- they differ, or the local file is missing -> the update prompt appears;
+- the table has no line for that version -> nothing happens. A release for a newer app version is ignored, so an NRO that is still on the store never downloads assets it cannot use.
+
+The prompt always asks before touching anything:
+
+You can press **B** to skip it, only when `LIME_SWITCH_DOWNLOAD_ASSETS_OPTIONAL` is defined. The choice is remembered until the signature changes. Without that define the update is mandatory and B exits the app.
+
+The check gives up after 8 seconds; if the server cannot be reached, the installed assets are used and the app starts normally instead of blocking on the network.
+
+#### Generating the files
+
+`haxelib run lime deploy switch -args --assets-only` prepares everything without touching or requiring the NRO:
+
+- writes the signature file into the staged assets (`romfs/assets.sha256`), so it also travels inside the ZIP;
+- packs `deploys/<App>-assets.zip`;
+- updates `deploys/assets-table.txt` (only needed for `_SIGNATURE_URL`);
+- prints the exact line to paste into `Project.xml`:
+
+```
+Paste this into Project.xml so the app can detect old assets:
+  <haxedef name="LIME_SWITCH_DOWNLOAD_ASSETS_SHA256" value="c1f0…" />
+```
+
+That value is a fingerprint of the assets content, not of the ZIP.
+
+Typical cycle:
+
+```bash
+haxelib run lime build switch          # stages the current assets
+haxelib run lime deploy switch -args --assets-only
+# paste the printed define (only when it changed)
+haxelib run lime build switch          # bakes the signature into the NRO
+```
+
+When `_SIGNATURE_URL` is not set, the check is local: the signature baked into the NRO is compared with `<APP_CONTENT>/assets.sha256`, with no network involved.
+
+#### Updates keep user files
+
+An update is a **merge**, not a replacement. Only the files present in the archive are overwritten, so anything else the user added inside `APP_CONTENT` survives. New files are added; files that were removed from the archive are not deleted...
+
+#### Text and font
+
+The download screen draws its text with a bitmap font baked into the library, so the NRO needs no font file and no FreeType at runtime. The font is **DejaVu Sans Mono (Book)**, rasterised at 24 px into 15×30 px cells and stored as a base64 PNG atlas in `assets/ATLAS_PNG.txt`. It covers ASCII and Latin-1 (which includes accents and `ñ`). Characters outside that set are drawn as `?`.
+
+The atlas is only a rendering of the font, but the font licence still applies; the full text is in [Font license](#font-license).
+
 ### Packaging for distribution
 
 `haxelib run lime deploy switch` packs the built NRO into `Export/switch/deploys`, ready to hand to someone else. It does not build and it does not upload anything, so run `haxelib run lime build switch` first.
@@ -255,7 +364,7 @@ MySwitchApp_0.0.1_2026-11-25_12-41-12.zip
 ├── MySwitchApp.nro
 ├── INSTRUCTIONS.txt
 └── COPY_CONTENT_TO_SD/
-    └── switch/MySwitchApp/…       (assets, only when LIME_SWITCH_ROOT_PATH is set)
+    └── switch/MySwitchApp/APP_CONTENT/…  (assets, only when LIME_SWITCH_ROOT_PATH is set)
 ```
 
 The file name is `<app>_<version>_<date>_<time>.zip`: the `app` file name, the project version and the moment the package was created. Characters that are not safe in a file name become `_`.
@@ -285,7 +394,7 @@ Before compiling, lime-switch checks that every requested library resolves to a 
 
 ## What it does in detail
 
-lime-switch is an external target handler: Lime serializes the parsed `HXProject`, then runs the handler declared for `switch` (`lime-switch`). `run.n` starts `switchlib.SwitchPlatform`, which performs one of the command paths below. The native build is driven by `templates/switch/Build.xml`, and the final NRO by `templates/switch/MakefileNRO`.
+lime-switch is an external target handler: Lime serializes the parsed `HXProject`, then runs the handler declared for `switch` (`lime-switch`) (So, no, if a Lime lib (Like a fork) not has a handler for `switch`, this won't work, you will have to do something like lime-nx). `run.n` starts `switchlib.SwitchPlatform`, which performs one of the command paths below. The native build is driven by `templates/switch/Build.xml`, and the final NRO by `templates/switch/MakefileNRO`.
 
 ### Target handler flow
 
@@ -356,9 +465,11 @@ The rest of `project/` (`src`, `include`, `lib`, `obj`, `toolchain`, `Build.xml`
 
 ### `"switch" is an unknown target`
 
+Your Lime it's not built with the `switch` handler, this lib cannot be used with that Lime lib, sorry.
+
 ### `Could not find haxelib "lime-switch", does it need to be installed?`
 
-Lime is too old or does not register the handler. Use Lime 8.4.0+ and make sure `lime-switch` is installed:
+Make sure `lime-switch` is installed:
 
 ```bash
 haxelib dev lime-switch /path/to/lime-switch
@@ -368,7 +479,7 @@ haxelib git lime-switch https://github.com/Slushi-Github/lime-switch
 
 ### `HxNXRuntime only works with libhxcpp`
 
-`-lib hxcpp` is resolving to stock hxcpp:
+`-lib hxcpp` is resolving to stock hxcpp and not libhxcpp, install libhxcpp:
 
 ```bash
 haxelib install libhxcpp
@@ -436,15 +547,18 @@ Desktop GL uses GLSL 1.10/1.20. Some OpenFL shaders emit `precision mediump floa
 ### Assets are missing or the app reads them from the wrong place
 
 - Default mode expects assets inside RomFS (`romfs:/`). Check that `romfsInit()` succeeded in the log.
-- With `LIME_SWITCH_ROOT_PATH`, assets are **not** embedded; copy `Export/switch/bin/SWITCH_ASSETS/romfs` to the console and point the define at that folder.
-
-### The console shows an error applet instead of a dialog
-
-libnx only allows the error applet when the NRO runs as an application, not as an applet (for example, launched by another applet). Launch it from hbmenu.
+- With `LIME_SWITCH_ROOT_PATH`, assets are **not** embedded; copy `Export/switch/bin/SWITCH_ASSETS/romfs` to the console and point the define at that folder, there is a error applet indicating the issue on the console.
 
 ### The applet-mode notice appears instead of the actual app
 
 That is `LIME_SWITCH_NO_APPLET` doing its job. Start the homebrew menu from a game's title (full application mode) and launch the app from there, or remove the define if the project does not need the extra memory.
+
+### Font license
+
+The embedded bitmap atlas is a rendering of **DejaVu Sans Mono**, © Bitstream, Inc., under the **Bitstream Vera Font License**; DejaVu changes are in the public domain, and glyphs imported from Arev are © Tavmjong Bah.
+
+- Full license: [DejaVu Fonts - License](https://dejavu-fonts.github.io/License.html)
+- SPDX identifier: [`Bitstream-Vera`](https://spdx.org/licenses/Bitstream-Vera.html)
 
 ## License
 

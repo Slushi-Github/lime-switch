@@ -8,7 +8,8 @@ import haxe.macro.Expr;
 /**
 	Bakes the `LIME_SWITCH_ROOT_PATH` define value into SwitchRootsLibrary.
  */
-class SwitchRootsMacro
+@:noCompletion
+final class SwitchRootsMacro
 {
 	public static macro function getCustomRoot():Expr
 	{

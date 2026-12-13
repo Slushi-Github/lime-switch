@@ -23,7 +23,16 @@
 		<file name="src/graphics/opengl/OpenGLBindings.cpp" filterout="lime-switch"/>
 		<file name="native/NXOpenGLBindings.cpp" if="lime-switch"/>
 
+		<file name="src/media/openal/OpenALBindings.cpp" filterout="lime-switch"/>
+		<file name="native/NXOpenALBindings.cpp" if="lime-switch"/>
+
 		<file name="native/NXVideoBackend.cpp" if="lime-switch"/>
+
+		<!-- VideoDecoder.h claims the GStreamer backend while HX_LINUX is
+			defined, which the Linux toolchain does for Switch too, and
+			CameraCapture.cpp then leaves out its fallbacks. -->
+		<file name="src/media/CameraCapture.cpp" filterout="lime-switch"/>
+		<file name="native/NXCameraCapture.cpp" if="lime-switch"/>
 
 		<!-- Uncomment to log video backend opens and FFmpeg errors to stdout
 			(visible through nxlink -s). Off by default. -->
@@ -33,6 +42,11 @@
 			NativeCFFI.hx; these no-op stubs silence the loader on Switch,
 			where SDL_sound is not built (audio is OpenAL Soft + Vorbis). -->
 		<file name="native/SDLSoundStubs.cpp" if="lime-switch"/>
+
+		<!-- NetworkInterfaceBindings.cpp needs <ifaddrs.h>, which devkitA64
+			does not provide. This stub supplies its register function and
+			primes, reporting the feature as unsupported. -->
+		<file name="native/NXNetworkInterfaceStub.cpp" if="lime-switch"/>
 	</files>
 
 	<files id="native-toolkit-pixman">

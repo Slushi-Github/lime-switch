@@ -18,11 +18,24 @@ import haxe.macro.Expr;
 
 	The injector only acts when the app targets Switch.
  */
-class ApplicationMacro
+@:noCompletion
+final class ApplicationMacro
 {
 	public static function init():Void
 	{
 		#if macro
+		// The download screen is an OpenFL UI. If the define asks for it but
+		// the project is a bare Lime app, fail with an actionable message
+		// before the compiler starts reporting missing openfl.* types.
+		if (Context.defined("LIME_SWITCH_DOWNLOAD_ASSETS_URL") && !Context.defined("openfl"))
+		{
+			Context.fatalError(
+				"lime-switch: LIME_SWITCH_DOWNLOAD_ASSETS_URL is set, but this project is not built with OpenFL. "
+				+ "The assets download screen is an OpenFL UI and that build mode is not compatible. "
+				+ "Build the project with OpenFL or remove the define.",
+				Context.currentPos());
+		}
+
 		Compiler.addGlobalMetadata("lime.app.Application", "@:build(switchlib.macros.ApplicationMacro.build())", false, true, false);
 
 		// Bare Lime apps use Lime's own ApplicationMain, which calls
