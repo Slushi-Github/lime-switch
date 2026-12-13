@@ -28,7 +28,7 @@ import switchlib.download.SwitchAssetsDownload;
 @:cppFileCode('extern "C" bool nxAppletModeDetected(void);')
 final class SwitchRootsLibrary
 {
-	private static inline final LOG_PREFIX = "[lime-switch/roots] ";
+	private static inline final LOG_PREFIX = "[lime-switch/appRoots] ";
 	private static inline final CONTENT_DIRECTORY = "APP_CONTENT";
 
 	@:keep
@@ -42,7 +42,7 @@ final class SwitchRootsLibrary
 
 		if (customRoot != null && customRoot != "")
 		{
-			log('init(): called with custom root "$customRoot"');
+			log('init(): Called with custom root "$customRoot"');
 
 			base = ensureTrailingSlash(customRoot);
 			contentRoot = base + CONTENT_DIRECTORY + "/";
@@ -50,7 +50,7 @@ final class SwitchRootsLibrary
 		}
 		else
 		{
-			log('init(): called without custom root, using "romfs:/"');
+			log('init(): Called without custom root, using "romfs:/"');
 			base = getFallbackStorageDirectory();
 			contentRoot = "romfs:/";
 			applyRoot(contentRoot, base);

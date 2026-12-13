@@ -66,7 +66,7 @@ class VulkanRuntime
 
 		if (prebuilt != null)
 		{
-			Log.info('lime-switch: staging Vulkan runtime from MESA_SWITCH_PREBUILT ($prebuilt)');
+			Log.info('lime-switch: Staging Vulkan runtime from MESA_SWITCH_PREBUILT ($prebuilt)');
 
 			if (stageFromPrefix(prebuilt, outLib, outInc))
 				return finishStaging(limeSwitchPath, outDir, outLib, outInc);
@@ -77,7 +77,7 @@ class VulkanRuntime
 
 		if (FileSystem.exists(builtLib))
 		{
-			Log.info('lime-switch: staging Vulkan runtime from $builtLib');
+			Log.info('lime-switch: Staging Vulkan runtime from $builtLib');
 
 			if (stageFromPrefix(mesaDir, outLib, outInc, builtLib))
 				return finishStaging(limeSwitchPath, outDir, outLib, outInc);
@@ -90,14 +90,14 @@ class VulkanRuntime
 		// 5. Build from source in Docker, when available.
 		if (commandAvailable("docker"))
 		{
-			Log.info('lime-switch: building Mesa/NVK in Docker (this takes a while)...');
+			Log.info('lime-switch: Building Mesa/NVK in Docker (this takes a while)...');
 
 			if (buildInDocker(mesaDir) && FileSystem.exists(builtLib)
 				&& stageFromPrefix(mesaDir, outLib, outInc, builtLib))
 				return finishStaging(limeSwitchPath, outDir, outLib, outInc);
 		}
 
-		Log.error('lime-switch: no Vulkan runtime available. Install Docker, set MESA_SWITCH_PREBUILT '
+		Log.error('lime-switch: No Vulkan runtime available. Install Docker, set MESA_SWITCH_PREBUILT '
 			+ 'to a prefix containing lib/libvulkan.a and include/vulkan/, or check that '
 			+ '"curl" and "tar" are on PATH so the prebuilt nvk-switch release can be downloaded.');
 
@@ -200,7 +200,7 @@ class VulkanRuntime
 
 		ensureDirectory(tmp);
 
-		Log.info('lime-switch: downloading prebuilt Vulkan runtime (nvk-switch 25.0.7)...');
+		Log.info('lime-switch: Downloading prebuilt Vulkan runtime (nvk-switch 25.0.7)...');
 
 		final archive = Path.combine(tmp, "nvk-switch-25.0.7.tar.xz");
 		var ok = runCommandExitCode("curl", ["-L", "--fail", "-o", archive, PREBUILT_URL], tmp) == 0
@@ -216,7 +216,7 @@ class VulkanRuntime
 		deleteTree(tmp);
 
 		if (!ok)
-			Log.warn('lime-switch: could not download/stage the prebuilt Vulkan runtime');
+			Log.warn('lime-switch: Could not download/stage the prebuilt Vulkan runtime');
 
 		return ok;
 	}
@@ -278,7 +278,7 @@ class VulkanRuntime
 		// Build the Docker image if needed.
 		if (runCommandExitCode("docker", ["image", "inspect", image]) != 0)
 		{
-			Log.info('lime-switch: building Docker image $image...');
+			Log.info('lime-switch: Building Docker image $image...');
 
 			ok = runCommandExitCode("docker", ["build", "-f", "Docker.rust", "-t", image, "."], mesaDir) == 0;
 		}
@@ -330,8 +330,11 @@ class VulkanRuntime
 
 	/**
 	 * The in-container build steps from mesa-switch's `build-switch.sh`, in
-	 * order. `$` is restored from the `__D__` placeholder so Haxe string
-	 * interpolation cannot touch the shell syntax.
+	 * order. These scripts run *inside* the Linux container on both Windows
+	 * and Unix hosts (the host only ever invokes the `docker` CLI and writes
+	 * the files; there is no host shell involved). `$` is restored from the
+	 * `__D__` placeholder so Haxe string interpolation cannot touch the
+	 * shell syntax.
 	 */
 	static function dockerScripts():Array<String>
 	{
@@ -525,7 +528,7 @@ class VulkanRuntime
 
 		ensureDirectory(tmp);
 
-		Log.info('lime-switch: fetching vk_video headers (Vulkan-Headers 1.4.$version)...');
+		Log.info('lime-switch: Fetching vk_video headers (Vulkan-Headers 1.4.$version)...');
 
 		final archive = Path.combine(tmp, "vk.tar.gz");
 		final ok = runCommandExitCode("curl", ["-L", "--fail", "-o", archive,
@@ -540,7 +543,7 @@ class VulkanRuntime
 			if (FileSystem.exists(extracted))
 			{
 				copyTree(extracted, Path.combine(outInc, "vulkan/vk_video"));
-				Log.info('lime-switch: staged vk_video headers');
+				Log.info('lime-switch: Staged vk_video headers');
 			}
 			else
 			{
@@ -549,7 +552,7 @@ class VulkanRuntime
 		}
 		else
 		{
-			Log.warn('lime-switch: could not fetch vk_video headers; VKRenderer.cpp may fail to compile');
+			Log.warn('lime-switch: Could not fetch vk_video headers; VKRenderer.cpp may fail to compile');
 		}
 
 		deleteTree(tmp);

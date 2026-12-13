@@ -139,6 +139,10 @@ namespace {
 
 	}
 
+	typedef int (*LimeSwitchCreateInstance)(const void*, const void*, void**);
+
+	int lime_switch_create_instance (const void* createInfo, const void* allocator, void** instance);
+
 	LimeSwitchVoidFunction lime_switch_get_instance_proc_addr (void* instance, const char* name) {
 
 		if (lime_switch_real_get_instance_proc_addr == NULL) {
@@ -149,10 +153,121 @@ namespace {
 
 		LimeSwitchVoidFunction result = lime_switch_real_get_instance_proc_addr (instance, name);
 
-		if (result != NULL && instance != NULL && name != NULL && strcmp (name, "vkGetPhysicalDeviceMemoryProperties") == 0) {
+		if (result == NULL) {
+
+			return NULL;
+
+		}
+
+		if (instance != NULL && name != NULL && strcmp (name, "vkGetPhysicalDeviceMemoryProperties") == 0) {
 
 			lime_switch_memory_properties_instance = instance;
 			return (LimeSwitchVoidFunction)lime_switch_get_physical_device_memory_properties;
+
+		}
+
+		// The Vulkan counterpart of LogGLInfo() below: log the physical
+		// device once an instance exists, from the wrapped create call.
+		if (instance == NULL && name != NULL && strcmp (name, "vkCreateInstance") == 0) {
+
+			return (LimeSwitchVoidFunction)lime_switch_create_instance;
+
+		}
+
+		return result;
+
+	}
+
+	// VkPhysicalDeviceProperties up to deviceType/deviceName, padded to cover
+	// the limits block the driver writes after them. Spelled out instead of
+	// including <vulkan/vulkan.h>, like the memory properties above.
+	struct LimeSwitchVkPhysicalDeviceProperties {
+		unsigned int apiVersion;
+		unsigned int driverVersion;
+		unsigned int vendorID;
+		unsigned int deviceID;
+		unsigned int deviceType;
+		char deviceName[256];
+		unsigned char padding[4096 - 20 - 256];
+	};
+
+	typedef int (*LimeSwitchEnumeratePhysicalDevices)(void*, unsigned int*, void**);
+	typedef void (*LimeSwitchGetPhysicalDeviceProperties)(void*, LimeSwitchVkPhysicalDeviceProperties*);
+
+	bool lime_switch_vulkan_info_reported = false;
+
+	void lime_switch_log_vulkan_info (void* instance) {
+
+		LimeSwitchEnumeratePhysicalDevices enumerate =
+			(LimeSwitchEnumeratePhysicalDevices)lime_switch_real_get_instance_proc_addr (instance,
+				"vkEnumeratePhysicalDevices");
+
+		if (enumerate == NULL) {
+
+			return;
+
+		}
+
+		unsigned int count = 0;
+
+		if (enumerate (instance, &count, NULL) != 0 || count == 0) {
+
+			return;
+
+		}
+
+		void* device = NULL;
+		unsigned int one = 1;
+
+		if (enumerate (instance, &one, &device) != 0 || device == NULL) {
+
+			return;
+		}
+
+		LimeSwitchGetPhysicalDeviceProperties getProperties =
+			(LimeSwitchGetPhysicalDeviceProperties)lime_switch_real_get_instance_proc_addr (instance,
+				"vkGetPhysicalDeviceProperties");
+
+		if (getProperties == NULL) {
+
+			return;
+
+		}
+
+		LimeSwitchVkPhysicalDeviceProperties properties = {};
+		getProperties (device, &properties);
+
+		const char* deviceTypes[] = { "Other", "Integrated GPU", "Discrete GPU", "Virtual GPU", "CPU" };
+
+		printf("[lime-switch/NXSDLWindow] Vulkan device: %s\n", properties.deviceName[0] != '\0' ? properties.deviceName : "(unknown)");
+		printf("[lime-switch/NXSDLWindow] Vulkan vendor/device ID: 0x%04x/0x%04x\n", properties.vendorID, properties.deviceID);
+		printf("[lime-switch/NXSDLWindow] Vulkan API version: %u.%u.%u\n",
+			properties.apiVersion >> 22, (properties.apiVersion >> 12) & 0x3ff, properties.apiVersion & 0xfff);
+		printf("[lime-switch/NXSDLWindow] Vulkan driver version: %u.%u.%u\n",
+			properties.driverVersion >> 22, (properties.driverVersion >> 12) & 0x3ff, properties.driverVersion & 0xfff);
+		printf("[lime-switch/NXSDLWindow] Vulkan device type: %s\n",
+			properties.deviceType <= 4 ? deviceTypes[properties.deviceType] : "Unknown");
+		fflush(stdout);
+
+	}
+
+	int lime_switch_create_instance (const void* createInfo, const void* allocator, void** instance) {
+
+		LimeSwitchCreateInstance createInstance =
+			(LimeSwitchCreateInstance)lime_switch_real_get_instance_proc_addr (NULL, "vkCreateInstance");
+
+		if (createInstance == NULL) {
+
+			return -2; // VK_ERROR_EXTENSION_NOT_PRESENT-ish: no loader entry point at all
+
+		}
+
+		int result = createInstance (createInfo, allocator, instance);
+
+		if (result == 0 && instance != NULL && *instance != NULL && !lime_switch_vulkan_info_reported) {
+
+			lime_switch_vulkan_info_reported = true;
+			lime_switch_log_vulkan_info (*instance);
 
 		}
 
@@ -198,7 +313,7 @@ namespace {
 				const char* value = (const char*)getString (names[i]);
 
 				if (value != NULL && value[0] != '\0') {
-					printf("[lime-switch] OpenGL %s: %s\n", labels[i], value);
+					printf("[lime-switch/NXSDLWindow] OpenGL %s: %s\n", labels[i], value);
 					any = true;
 				}
 			}
@@ -222,7 +337,7 @@ namespace {
 					const char* value = queryString (display, names[i]);
 
 					if (value != NULL && value[0] != '\0') {
-						printf("[lime-switch] EGL %s: %s\n", labels[i], value);
+						printf("[lime-switch/NXSDLWindow] EGL %s: %s\n", labels[i], value);
 						any = true;
 					}
 				}
@@ -243,7 +358,7 @@ extern "C" SDL_GLContext lime_switch_gl_create_context(SDL_Window* window) {
 		// SDL_GL_CreateContext() makes the new context current on this thread.
 		LogGLInfo();
 	} else {
-		printf("[lime-switch] OpenGL context creation failed: %s\n", SDL_GetError ());
+		printf("[lime-switch/NXSDLWindow] OpenGL context creation failed: %s\n", SDL_GetError ());
 		fflush(stdout);
 
 	}

@@ -160,7 +160,7 @@ final class SwitchBitmapFont
 			atlasFailed = true;
 
 			#if (switch && cpp)
-			Sys.println("[lime-switch/font] atlas decode failed: " + Std.string(e));
+			Sys.println("[lime-switch/downloadScreen/font] atlas decode failed: " + Std.string(e));
 			#end
 		}
 
