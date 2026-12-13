@@ -239,12 +239,7 @@ That define does two things for the app build:
 
 Apps without the define never link `libvulkan.a`, and SDL falls back to OpenGL.
 
-The static runtime (loaderless NVK built from `mesa-switch`, with `VK_NN_vi_surface`) must be staged once:
-
-```bash
-./tools/build-mesa.sh              # builds with Docker, or...
-MESA_SWITCH_PREBUILT=/path/to/nvk ./tools/build-mesa.sh --force
-```
+The static runtime (loaderless NVK built from `mesa-switch`, with `VK_NN_vi_surface`) is staged automatically on the first `-Dlime_vulkan` build, from Haxe (`src/switchlib/VulkanRuntime.hx`, same on Windows and Unix): an already staged copy, `MESA_SWITCH_PREBUILT`, an existing Mesa build tree, the prebuilt nvk-switch release downloaded with `curl`/`tar`, or a Docker build when `docker` is on PATH. Set `LIME_SWITCH_VULKAN_FORCE=1` to force a restage.
 
 It writes `project/build/vulkan/lib/libvulkan.a` and `include/vulkan/` (git-ignored). Presentations go through `vkCreateViSurfaceNN` on libnx's default `NWindow`.
 
@@ -255,7 +250,7 @@ This path exists thanks to:
 * [mesa-switch](https://github.com/danfromtico/mesa-switch) (danfromtico): loaderless Mesa/NVK for Horizon and its `VK_NN_vi_surface` WSI.
 * [Mesa / NVK](https://www.mesa3d.org/): the NVK Vulkan driver and the `nv50_ir` Maxwell backend needed by the Switch's GM20B.
 * [nxvk](https://github.com/PalindromicBreadLoaf/nxvk) (PalindromicBreadLoaf): the Horizon port of NVK these builds derive from.
-* [nvk-switch](https://github.com/jhuz0/nvk-switch) (jhuz0): the prebuilt `libvulkan.a` staged by `tools/build-mesa.sh`. Its loader shim enables NVK on the Switch GPU (`NVK_I_WANT_A_BROKEN_VULKAN_DRIVER`) and provides the loader-style entry points Lime needs.
+* [nvk-switch](https://github.com/jhuz0/nvk-switch) (jhuz0): the prebuilt `libvulkan.a` that `VulkanRuntime` stages when the runtime is missing. Its loader shim enables NVK on the Switch GPU (`NVK_I_WANT_A_BROKEN_VULKAN_DRIVER`) and provides the loader-style entry points Lime needs.
 * [libnx](https://github.com/switchbrew/libnx) and [devkitPro](https://devkitpro.org/): `NWindow`/`vi`, the `VK_NN_vi_surface` headers and the toolchain.
 
 NVK treats the Switch's integrated Maxwell GPU as non-conformant, so this is an experimental driver.

@@ -1754,11 +1754,9 @@ class SwitchPlatform extends PlatformTarget
 
 			if (isVulkanEnabled())
 			{
-				final vulkanLib = Path.combine(getLimeSwitchPath(), "project/build/vulkan/lib/libvulkan.a");
-
-				if (!FileSystem.exists(vulkanLib))
+				if (!VulkanRuntime.ensureStaged(getLimeSwitchPath()))
 				{
-					problems.push('Vulkan runtime not staged at $vulkanLib (run "tools/build-mesa.sh" first)');
+					problems.push('Vulkan runtime not staged at ${VulkanRuntime.stagedLibPath(getLimeSwitchPath())}');
 				}
 			}
 		}
