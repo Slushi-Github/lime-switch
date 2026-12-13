@@ -635,7 +635,7 @@ final class SwitchAssetsDownload
 	private static function log(message:String):Void
 	{
 		#if (switch && cpp)
-		Sys.println("[lime-switch/download] " + message);
+		Sys.println("[lime-switch/downloadScreen] " + message);
 		#end
 	}
 }

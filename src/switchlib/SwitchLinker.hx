@@ -11,6 +11,7 @@ using StringTools;
 /**
  * Build options for SwitchLinker
  */
+@:noCompletion
 typedef SwitchBuildOptions =
 {
 	switchExportPath:String,
@@ -27,7 +28,8 @@ typedef SwitchBuildOptions =
 	maxJobs:Int,
 	?additionalLibs:Array<String>,
 	?cDefines:Array<String>,
-	?cppDefines:Array<String>
+	?cppDefines:Array<String>,
+	?vulkan:Bool
 }
 
 /**
@@ -37,7 +39,8 @@ typedef SwitchBuildOptions =
  * `<targetDirectory>/obj`, haxe's `libApplicationMain.a` is linked together
  * with lime's `liblime.a`, and devkitPro's libnx `switch_rules` build the NRO.
  */
-class SwitchLinker
+@:noCompletion
+final class SwitchLinker
 {
 	public static function finalBuild(options:SwitchBuildOptions):Void
 	{
@@ -164,6 +167,40 @@ class SwitchLinker
 			"-lm",
 			"-lstdc++"
 		];
+
+		if (options.vulkan == true)
+		{
+			// mesa-switch/libvulkan.a is linked statically (loaderless NVK).
+			// The library is built once (with OpenGL + Vulkan support); the
+			// app's -Dlime_vulkan only changes this final link, exactly like
+			// the LIME_SWITCH_GL hint selects the GL profile without
+			// rebuilding liblime.a.
+			final vulkanLibDir = Path.combine(getLimeSwitchPath(), "project/build/vulkan/lib");
+
+			libs.push("-L" + vulkanLibDir);
+
+			// SDL resolves the ICD entry point through a weak symbol so apps
+			// without Vulkan never pull it. -u forces the member into the link
+			// when the app does enable Vulkan.
+			// mesa-switch/libvulkan.a is linked statically (loaderless NVK).
+			// Pull the loaderless shim explicitly: GNU ld does not extract an
+			// archive member for a weak undefined reference, and that object
+			// is the one whose constructor configures NVK for the Switch GPU
+			// (without it vkEnumeratePhysicalDevices returns zero devices).
+			libs.push("-Wl,-u,vkGetInstanceProcAddr");
+			libs.push("-Wl,-u,vk_icdGetInstanceProcAddr");
+			libs.push("-lvulkan");
+
+			// Dependencies of Mesa's Vulkan driver. They resolve from the
+			// portlibs, or from the Vulkan staging directory when present.
+			libs.push("-lexpat");
+			libs.push("-lzstd");
+
+			if (FileSystem.exists(Path.combine(vulkanLibDir, "libelf.a")))
+			{
+				libs.push("-lelf");
+			}
+		}
 
 		if (options.additionalLibs != null)
 		{

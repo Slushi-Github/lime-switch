@@ -224,9 +224,48 @@ SDL reads the define when it creates the context, so no native rebuild is needed
 
 Compatibility profile is used on purpose: Lime/OpenFL shaders are GLSL 1.10/1.20, which a core profile rejects.
 
+### Vulkan (opt-in)
+
+#### Submodules
+
+Vulkan needs the submodules initialized: `project/switchLibs/sdl` (the [Slushi-Github/SDL](https://github.com/Slushi-Github/SDL) fork, which carries the Switch Vulkan backend) and `project/switchLibs/mesa-switch` (pinned Mesa checkout, used for the headers and an optional from-source build):
+
+```bash
+git submodule update --init --recursive
+```
+
+Everything else from the [Installation](#installation) and [Requirements](#requirements) sections above applies unchanged. The only extra host tools are `curl` and `tar` on PATH (both ship with Windows 10+ and every Unix), used to fetch the prebuilt Vulkan runtime when it is not staged yet; Docker is optional and only needed to build Mesa from source.
+
+#### Enable Vulkan in a project
+
+`liblime.a` is built once with **OpenGL and Vulkan in the same archive** (SDL's Switch Vulkan backend plus Lime's `VKRenderer`). Enabling Vulkan never requires rebuilding the native library; only the app changes. Two defines are needed in the app's `project.xml`:
+
+```xml
+<define name="vulkan" />
+<haxedef name="lime_vulkan" />
+```
+
+* `lime_vulkan`: the Haxe side compiles Lime's Vulkan classes (`VulkanRenderContext`, `VKSurface`, ...), and the final NRO link adds `project/build/vulkan/lib/libvulkan.a` plus its dependencies (`expat`, `zstd`).
+* `vulkan`: makes windows that do not name a context type default to Vulkan instead of OpenGL. Without it you still get an OpenGL window, even with `lime_vulkan`.
+
+Apps without the defines never link `libvulkan.a`, and SDL falls back to OpenGL.
+
+#### Runtime staging (first build only)
+
+The static runtime (loaderless NVK built from `mesa-switch`, with `VK_NN_vi_surface`) is staged automatically on the first `-Dlime_vulkan` build, from Haxe (`src/switchlib/VulkanRuntime.hx`, same on Windows and Unix). Sources are tried in this order: an already staged copy, `MESA_SWITCH_PREBUILT`, an existing Mesa build tree, the prebuilt nvk-switch release downloaded with `curl`/`tar`, or a Docker build when `docker` is on PATH. Set `LIME_SWITCH_VULKAN_FORCE=1` to force a restage, and `MESA_SWITCH_PREBUILT=/path/to/prefix` to stage from a local prefix containing `lib/libvulkan.a` and `include/vulkan/` instead of downloading.
+
+```bash
+haxelib run lime build switch   # stages the Vulkan runtime on first build
+haxelib run lime run switch     # build, send over nxlink and run
+```
+
+It writes `project/build/vulkan/lib/libvulkan.a` and `include/vulkan/` (git-ignored). Presentations go through `vkCreateViSurfaceNN` on libnx's default `NWindow`.
+
+NVK treats the Switch's integrated Maxwell GPU as non-conformant, so this is an experimental driver.
+
 ### Applet-mode guard (opt-in)
 
-Applet mode (the one the Album uses) gives the process less memory than a full application. Large applications can run out of memory there and take the console down. To refuse to start in applet mode:
+Applet mode (the one the Album uses) gives the process less memory than a full application. Large applications can run out of memory there and take the console down. To refuse to start in applet mode define the following:
 
 ```xml
 <haxedef name="LIME_SWITCH_NO_APPLET" />
@@ -553,15 +592,32 @@ Desktop GL uses GLSL 1.10/1.20. Some OpenFL shaders emit `precision mediump floa
 
 That is `LIME_SWITCH_NO_APPLET` doing its job. Start the homebrew menu from a game's title (full application mode) and launch the app from there, or remove the define if the project does not need the extra memory.
 
-### Font license
+----
+
+# Credits
+
+### General:
+
+* [libnx](https://github.com/switchbrew/libnx) and [devkitPro](https://devkitpro.org/): The base of the entire Switch homebrew.
+
+### Vulkan:
+
+The use of Vulkan on Lime-Switch is thanks to:
+
+* [danfromtico/mesa-switch](https://github.com/danfromtico/mesa-switch): loaderless Mesa/NVK for Horizon and its `VK_NN_vi_surface` WSI.
+* [Mesa / NVK](https://www.mesa3d.org/): the NVK Vulkan driver and the `nv50_ir` Maxwell backend needed by the Switch's GM20B.
+* [PalindromicBreadLoaf/nxvk](https://github.com/PalindromicBreadLoaf/nxvk): the Horizon port of NVK these builds derive from.
+* [nvk-switch](https://github.com/jhuz0/nvk-switch): the prebuilt `libvulkan.a` that `VulkanRuntime` stages when the runtime is missing. Its loader shim enables NVK on the Switch GPU (`NVK_I_WANT_A_BROKEN_VULKAN_DRIVER`) and provides the loader-style entry points Lime needs.
+
+# License(s)
+
+lime-switch is released under the [MIT License](LICENSE.md).
+
+Nintendo Switch is a trademark of Nintendo. This project is not affiliated with or endorsed by Nintendo.
+
+## Font license
 
 The embedded bitmap atlas is a rendering of **DejaVu Sans Mono**, © Bitstream, Inc., under the **Bitstream Vera Font License**; DejaVu changes are in the public domain, and glyphs imported from Arev are © Tavmjong Bah.
 
 - Full license: [DejaVu Fonts - License](https://dejavu-fonts.github.io/License.html)
 - SPDX identifier: [`Bitstream-Vera`](https://spdx.org/licenses/Bitstream-Vera.html)
-
-## License
-
-lime-switch is released under the [MIT License](LICENSE.md).
-
-Nintendo Switch is a trademark of Nintendo. This project is not affiliated with or endorsed by Nintendo.

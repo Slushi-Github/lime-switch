@@ -244,7 +244,8 @@ class SwitchPlatform extends PlatformTarget
 				maxJobs: 2,
 				additionalLibs: additionalLibs,
 				cDefines: cDefines,
-				cppDefines: []
+				cppDefines: [],
+				vulkan: isVulkanEnabled()
 			}
 		);
 	}
@@ -923,6 +924,8 @@ class SwitchPlatform extends PlatformTarget
 		// choice of OpenGL profile and the applet-mode guard becomes a choice in the Main.cpp template.
 		context.LIME_SWITCH_DESKTOP_GL = project.haxedefs.exists("LIME_SWITCH_DESKTOP_GL")
 			|| project.defines.exists("LIME_SWITCH_DESKTOP_GL");
+
+		context.LIME_SWITCH_VULKAN = isVulkanEnabled();
 
 		context.LIME_SWITCH_NO_APPLET = project.haxedefs.exists("LIME_SWITCH_NO_APPLET")
 			|| project.defines.exists("LIME_SWITCH_NO_APPLET");
@@ -1748,6 +1751,14 @@ class SwitchPlatform extends PlatformTarget
 			{
 				problems.push('liblime.a not found at $limeLib (run "lime rebuild switch" first)');
 			}
+
+			if (isVulkanEnabled())
+			{
+				if (!VulkanRuntime.ensureStaged(getLimeSwitchPath()))
+				{
+					problems.push('Vulkan runtime not staged at ${VulkanRuntime.stagedLibPath(getLimeSwitchPath())}');
+				}
+			}
 		}
 
 		if (problems.length == 0)
@@ -1997,6 +2008,14 @@ class SwitchPlatform extends PlatformTarget
 	 * 
 	 * @return The hxcpp flags
 	*/
+	private function isVulkanEnabled():Bool
+	{
+		return project.haxedefs.exists("lime_vulkan")
+			|| project.haxedefs.exists("lime-vulkan")
+			|| project.defines.exists("lime_vulkan")
+			|| project.defines.exists("lime-vulkan");
+	}
+
 	private function hxcppFlags():Array<String>
 	{
 		final devkitPro = Sys.getEnv("DEVKITPRO");
@@ -2009,7 +2028,7 @@ class SwitchPlatform extends PlatformTarget
 
 		final bin = devkitPro + "/devkitA64/bin/aarch64-none-elf-";
 
-		return [
+		final flags = [
 			"-Dswitch=1",
 			"-Dlime-switch=1",
 			"-Dstatic_link",
@@ -2025,6 +2044,12 @@ class SwitchPlatform extends PlatformTarget
 			"-DHXCPP_RANLIB=" + bin + "ranlib",
 			"-DHXCPP_STRIP=" + bin + "strip"
 		];
+
+		// liblime.a is always built with Vulkan support compiled in (OpenGL
+		// and Vulkan coexist), so the app define no longer affects the native
+		// rebuild. It only reaches SwitchLinker.finalBuild(), which adds
+		// libvulkan.a to the final NRO link.
+		return flags;
 	}
 
 	/**

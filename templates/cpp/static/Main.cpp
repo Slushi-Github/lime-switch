@@ -3,6 +3,7 @@
 #include <switch.h>
 #include <unistd.h>
 #include <cstdlib>
+#include <stdlib.h>
 
 // OpenAL-Soft on DevKitPro is built with its SDL2 backend, which needs SDL's
 // audio subsystem running before alcOpenDevice() can find a device.
@@ -63,11 +64,11 @@ static void initNXLink()
 
 	if (s_nxlinkSocket >= 0)
 	{
-		printf ("[lime-switch | initNXLink]: Connected to nxlink!\n");
+		printf ("[lime-switch/Main:initNXLink]: Connected to nxlink!\n");
 	}
 	else
 	{
-		printf ("[lime-switch | initNXLink]: nxlink is not available\n");
+		printf ("[lime-switch/Main:initNXLink]: nxlink is not available\n");
 		s_nxlinkSocket = -1;
 
 		// Nothing was redirected on failure; drop the backups.
@@ -182,12 +183,12 @@ static void switchShutdown()
 	// Diagnostic: log the socket value before closing.
 	if (s_nxlinkSocket >= 0)
 	{
-		printf("[lime-switch | switchShutdown]: closing nxlink socket %d\n", s_nxlinkSocket);
+		printf("[lime-switch/Main:switchShutdown]: closing nxlink socket %d\n", s_nxlinkSocket);
 		fflush(stdout);
 	}
 	else
 	{
-		printf("[lime-switch | switchShutdown]: nxlink socket already closed (%d)\n", s_nxlinkSocket);
+		printf("[lime-switch/Main:switchShutdown]: nxlink socket already closed (%d)\n", s_nxlinkSocket);
 		fflush(stdout);
 	}
 
@@ -246,18 +247,37 @@ extern "C" int main(int argc, char *argv[]) {
 	SDL_SetHint("LIME_SWITCH_GL", "desktop");
 	::end::
 
+	// Mesa/NVK prints two lines to stderr on every Vulkan startup (the
+	// non-conformance warning and the WSI zero-copy notice). They work, but
+	// they are noise in nxlink logs, so silence those two specific notices by
+	// default via Mesa's own switches. overwrite=0: a project that set the
+	// variables itself keeps its choice.
+	//
+	// The conformance warning is an fprintf gated by
+	// MESA_VK_IGNORE_CONFORMANCE_WARNING. The zero-copy line goes through
+	// mesa_log(), whose output is selected by MESA_LOG: "null" matches no
+	// logger, so nothing is printed. (MESA_LOG_LEVEL does not exist in the
+	// prebuilt Mesa 25.0.7 libvulkan.a, and MESA_DEBUG does not gate
+	// mesa_logi() in release builds.) Note MESA_LOG=null silences the whole
+	// Mesa logger, errors included; Mesa failures that matter still surface
+	// as Vulkan error returns.
+	::if LIME_SWITCH_VULKAN::
+	setenv("MESA_VK_IGNORE_CONFORMANCE_WARNING", "1", 0);
+	setenv("MESA_LOG", "null", 0);
+	::end::
+
 	#ifndef LIME_SWITCH_NO_ROMFS
 	nxCrashSetPhase("romfs");
 	Result romfsResult = romfsInit();
 
 	if (R_SUCCEEDED(romfsResult))
 	{
-		printf("[lime-switch | main] RomFS Init Successful!\n");
+		printf("[lime-switch/Main:main] RomFS Init Successful!\n");
 		s_romfsMounted = true;
 	}
 	else
 	{
-		printf("[lime-switch | main] RomFS Init Failed: %08X\n", romfsResult);
+		printf("[lime-switch/Main:main] RomFS Init Failed: %08X\n", romfsResult);
 	}
 
 	fflush(stdout);
@@ -269,17 +289,17 @@ extern "C" int main(int argc, char *argv[]) {
 	// Lime's NativeApplication.new(), before Lime's own SDL video init. Bring audio
 	// up here, as early as possible, so the device opens on the first attempt.
 	nxCrashSetPhase("sdl-audio");
-	printf("[lime-switch | main] Initializing the SDL audio subsystem...\n");
+	printf("[lime-switch/Main:main] Initializing the SDL audio subsystem...\n");
 	fflush(stdout);
 
 	if (SDL_InitSubSystem(SDL_INIT_AUDIO) != 0)
 	{
-		printf("[lime-switch | main] SDL audio subsystem failed: %s\n", SDL_GetError());
+		printf("[lime-switch/Main:main] SDL audio subsystem failed: %s\n", SDL_GetError());
 		fflush(stdout);
 	}
 
 	nxCrashSetPhase("hxcpp");
-	printf("[lime-switch | main] Starting HXCPP...\n");
+	printf("[lime-switch/Main:main] Starting HXCPP...\n");
 	fflush(stdout);
 
 	hxcpp_set_top_of_stack();
@@ -293,7 +313,7 @@ extern "C" int main(int argc, char *argv[]) {
 	::foreach ndlls::::if (registerStatics)::
 	::nameSafe::_register_prims();::end::::end::
 
-	printf("[lime-switch | main] We're ready... Entering hxRunLibrary!\n");
+	printf("[lime-switch/Main:main] We're ready... Entering hxRunLibrary!\n");
 	fflush(stdout);
 
 	nxCrashSetPhase("Haxe main");
@@ -302,7 +322,7 @@ extern "C" int main(int argc, char *argv[]) {
 	err = hxRunLibrary();
 
 	if (err) {
-		printf("[lime-switch | main] hxRunLibrary failed with error: %s\n", err);
+		printf("[lime-switch/Main:main] hxRunLibrary failed with error: %s\n", err);
 
 		// An uncaught Haxe exception: no stack is left to unwind, but the log
 		// still gets the message and the process still exits without the
