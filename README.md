@@ -24,7 +24,7 @@ Lime's checkout stays untouched: lime-switch provides the `switch` handler, buil
 - Packs project assets into RomFS, mounts `romfs:/` at startup and redirects Lime's application directory there, without patching Lime.
 - Provides a Switch audio path based on OpenAL Soft, SDL_sound is not built.
 - Adds an FFmpeg-based video backend (`NXVideoBackend`) for `lime.media.VideoDecoder`.
-- Defaults to OpenGL ES 3.2, but a project can opt into desktop OpenGL 4.3 (compatibility profile) with a Haxe define, without rebuilding `liblime.a`.
+- Defaults to OpenGL ES 3.2, but a project can opt into desktop OpenGL 4.3 (compatibility profile) or even Vulkan with a Haxe define, without rebuilding `liblime.a`.
 - Refuses to start in applet mode when the project opts in (`LIME_SWITCH_NO_APPLET`), with a graphical notice and a clean return to hbmenu.
 - Deploys over the network with `nxlink` (`haxelib run lime run switch`) and packages a distributable zip in `Export/switch/deploys` (`haxelib run lime deploy switch`), with the NRO, the SD assets when the project needs them and a generated instructions file.
 - Supports `haxelib run lime rebuild switch -clean`, which wipes the native objects and the archive before rebuilding.
