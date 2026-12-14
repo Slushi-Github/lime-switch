@@ -7,8 +7,16 @@
 //
 // FFmpeg is the same engine libmpv uses internally, but unlike libmpv it hands
 // out YUV planes and PCM on demand, which is exactly what VideoBackend asks
-// for. There is no hardware decoding (NVDEC is not available to homebrew), so
-// 720p H.264 decodes in software comfortably and 1080p is tighter.
+// for.
+//
+// Video decodes on the NVDEC engine through FFmpeg's nvtegra hwaccel, which
+// devkitPro builds into switch-ffmpeg (--enable-nvtegra). NVDEC is not
+// available for every stream, so the decoder is asked for a hardware surface
+// and, when the codec or profile is not offered, the first software format is
+// kept instead. Decoded frames come back in GPU memory and are copied to a
+// linear buffer with the VIC engine before Lime converts them to RGBA, so the
+// copy does not run on the CPU either. 8-bit NVDEC output is already NV12;
+// 10-bit surfaces are converted with swscale after the copy.
 //
 // The audio and video threads of VideoDecoder decode at the same time and must
 // not share decoder state, so this backend opens the file twice: one
@@ -19,6 +27,7 @@
 #include <atomic>
 #include <cerrno>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -28,8 +37,11 @@ extern "C" {
 
 #include <libavcodec/avcodec.h>
 #include <libavformat/avformat.h>
+#include <libavutil/buffer.h>
 #include <libavutil/display.h>
+#include <libavutil/hwcontext.h>
 #include <libavutil/imgutils.h>
+#include <libavutil/mem.h>
 #include <libavutil/opt.h>
 #include <libswresample/swresample.h>
 #include <libswscale/swscale.h>
@@ -57,7 +69,7 @@ namespace lime {
 
 			char buffer[AV_ERROR_MAX_STRING_SIZE] = { 0 };
 			av_strerror (error, buffer, sizeof (buffer));
-			VIDEO_LOG ("[lime-switch] video: %s failed: %s\n", what, buffer);
+			VIDEO_LOG ("[lime-switch/video] video: %s failed: %s\n", what, buffer);
 
 			#endif
 
@@ -138,17 +150,166 @@ namespace lime {
 			AVFormatContext* format = nullptr;
 			AVCodecContext* codec = nullptr;
 			AVFrame* frame = nullptr;
+			AVFrame* transfer = nullptr;
 			AVPacket* packet = nullptr;
 			AVStream* stream = nullptr;
 			int index = -1;
 			bool ended = false;
 			bool flushing = false;
 			bool failed = false;
+			bool hardware = false;
+			bool hardwareActive = false;
+			bool reported = false;
 
 		};
 
 
-		bool OpenStream (Stream* out, const char* path, AVMediaType type, AVIOInterruptCB* interrupt, int* error) {
+		// The hardware decoder writes into a surface Lime cannot read, so each
+		// frame is copied into this frame first. nvtegra moves it with the VIC
+		// engine, which requires 256-byte aligned addresses and strides: the
+		// buffer is allocated by hand because av_frame_get_buffer() only aligns
+		// to the CPU maximum.
+		void FreeAlignedBuffer (void* opaque, uint8_t* data) {
+
+			av_free (opaque);
+
+		}
+
+
+		bool AllocateLinearFrame (AVFrame* frame, int width, int height, AVPixelFormat format) {
+
+			// NVDEC works on pairs of lines
+			int alignedHeight = (height + 1) & ~1;
+			int size = av_image_get_buffer_size (format, width, alignedHeight, 256);
+
+			if (size < 0) return false;
+
+			uint8_t* raw = (uint8_t*)av_malloc ((size_t)size + 256);
+
+			if (!raw) return false;
+
+			uint8_t* base = (uint8_t*)(((uintptr_t)raw + 255) & ~(uintptr_t)255);
+
+			frame->buf[0] = av_buffer_create (base, size, FreeAlignedBuffer, raw, 0);
+
+			if (!frame->buf[0]) {
+				av_free (raw);
+				return false;
+			}
+
+			if (av_image_fill_arrays (frame->data, frame->linesize, base, format, width, alignedHeight, 256) < 0) {
+				av_frame_unref (frame);
+				return false;
+			}
+
+			frame->format = format;
+			frame->width = width;
+			frame->height = height;
+			frame->extended_data = frame->data;
+
+			return true;
+
+		}
+
+
+		// Called by the decoder with every pixel format it can produce for
+		// this stream, usually when the first frame is parsed. The hardware
+		// surface is only offered when a NVTEGRA device is attached, so
+		// returning the first software format covers the case where NVDEC
+		// cannot decode this stream (an unsupported profile, for example)
+		// without failing the whole file.
+		AVPixelFormat PickHardwareFormat (AVCodecContext* context, const AVPixelFormat* formats) {
+
+			for (const AVPixelFormat* format = formats; *format != AV_PIX_FMT_NONE; format++) {
+				if (*format == AV_PIX_FMT_NVTEGRA) return AV_PIX_FMT_NVTEGRA;
+			}
+
+			Stream* stream = (Stream*)context->opaque;
+
+			if (stream) stream->hardware = false;
+
+			return formats[0];
+
+		}
+
+
+		bool UseHardwareDecoder (Stream* out, const AVCodec* decoder, const char* name) {
+
+			bool available = false;
+
+			for (int i = 0;; i++) {
+
+				const AVCodecHWConfig* config = avcodec_get_hw_config (decoder, i);
+
+				if (!config) break;
+
+				if (config->device_type == AV_HWDEVICE_TYPE_NVTEGRA
+					&& (config->methods & AV_CODEC_HW_CONFIG_METHOD_HW_DEVICE_CTX)) {
+					available = true;
+					break;
+				}
+
+			}
+
+			if (!available) return false;
+
+			AVBufferRef* device = nullptr;
+			int error = av_hwdevice_ctx_create (&device, AV_HWDEVICE_TYPE_NVTEGRA, nullptr, nullptr, 0);
+
+			if (error < 0) {
+				LogError ("av_hwdevice_ctx_create (nvtegra)", error);
+				return false;
+			}
+
+			out->codec->hw_device_ctx = device;
+			out->codec->opaque = out;
+			out->codec->get_format = PickHardwareFormat;
+			out->hardware = true;
+			out->codec->thread_count = 1;
+
+			VIDEO_LOG ("[lime-switch/video] video: %s has a nvtegra hardware decoder\n", name);
+
+			return true;
+
+		}
+
+
+		// Builds a software decoder for this stream and swaps it in when it
+		// opens. The current context stays in place when this fails.
+		bool OpenSoftware (Stream* out, const AVCodec* decoder, const char* name) {
+
+			AVCodecContext* software = avcodec_alloc_context3 (decoder);
+
+			if (!software) return false;
+
+			int error = avcodec_parameters_to_context (software, out->stream->codecpar);
+
+			if (error >= 0) {
+
+				software->thread_count = 2;
+				software->pkt_timebase = out->stream->time_base;
+
+				error = avcodec_open2 (software, decoder, nullptr);
+
+			}
+
+			if (error < 0) {
+				LogError (name, error);
+				avcodec_free_context (&software);
+				return false;
+			}
+
+			avcodec_free_context (&out->codec);
+			out->codec = software;
+			out->hardware = false;
+
+			return true;
+
+		}
+
+
+		bool OpenStream (Stream* out, const char* path, AVMediaType type, AVIOInterruptCB* interrupt, int* error,
+			bool hardwareDecoding = false) {
 
 			const char* name = type == AVMEDIA_TYPE_VIDEO ? "video" : "audio";
 
@@ -205,11 +366,47 @@ namespace lime {
 			}
 
 			// More than one decoding thread helps a lot at 720p and above. Lime
-			// decodes both streams at once, so keep the total modest.
-			out->codec->thread_count = 2;
+			// decodes both streams at once, so keep the total modest. NVDEC
+			// runs on the GPU by itself, and every extra decoder thread would
+			// allocate its own set of hardware surfaces, so the hardware path
+			// stays on one thread. A stream that NVDEC declines later keeps
+			// decoding in software on that one thread; reopening to add the
+			// second thread would restart the stream mid-playback.
+			if (hardwareDecoding && type == AVMEDIA_TYPE_VIDEO) {
+				UseHardwareDecoder (out, decoder, name);
+			}
+
+			if (!out->hardware) {
+				out->codec->thread_count = 2;
+			}
+
 			out->codec->pkt_timebase = out->stream->time_base;
 
 			*error = avcodec_open2 (out->codec, decoder, nullptr);
+
+			if (*error < 0 && out->hardware) {
+
+				// The decoder advertised the hardware device but refused to
+				// open with it, so the stream is opened again in software.
+				printf ("[lime-switch/video] hardware decoder failed to open, using software\n");
+				fflush (stdout);
+
+				if (OpenSoftware (out, decoder, name)) *error = 0;
+
+			} else if (*error >= 0 && !out->hardware && out->codec->hw_device_ctx) {
+
+				// The device was attached but get_format() never picked the
+				// hardware surface (an unsupported profile, for example), so
+				// the decoder opened in software. Reopen it so the software
+				// path keeps its threads.
+				printf ("[lime-switch/video] nvtegra cannot decode this stream, using software\n");
+				fflush (stdout);
+
+				// The open context decodes correctly, so a failure here only
+				// costs threads and is ignored
+				OpenSoftware (out, decoder, name);
+
+			}
 
 			if (*error < 0) {
 				LogError (name, *error);
@@ -232,12 +429,19 @@ namespace lime {
 		void CloseStream (Stream* stream) {
 
 			if (stream->packet) av_packet_free (&stream->packet);
+			if (stream->transfer) av_frame_free (&stream->transfer);
 			if (stream->frame) av_frame_free (&stream->frame);
 			if (stream->codec) avcodec_free_context (&stream->codec);
 			if (stream->format) avformat_close_input (&stream->format);
 
 			stream->stream = nullptr;
 			stream->index = -1;
+			stream->ended = false;
+			stream->flushing = false;
+			stream->failed = false;
+			stream->hardware = false;
+			stream->hardwareActive = false;
+			stream->reported = false;
 
 		}
 
@@ -357,6 +561,7 @@ namespace lime {
 
 				yuvWidth = 0;
 				yuvHeight = 0;
+				swsFormat = AV_PIX_FMT_NONE;
 
 				audioScratch.clear ();
 				nextAudioTime = 0;
@@ -438,60 +643,148 @@ namespace lime {
 
 					VideoDecodeResult result = DecodeNextFrame (&video);
 
-					if (result != VIDEO_DECODE_OK) return result;
+					if (result != VIDEO_DECODE_OK) {
 
-					AVFrame* frame = video.frame;
-					int width = frame->width;
-					int height = frame->height;
-
-					if (width <= 0 || height <= 0) continue;
-
-					if (!sws || width != yuvWidth || height != yuvHeight) {
-
-						if (sws) sws_freeContext (sws);
-
-						sws = sws_getContext (width, height, (AVPixelFormat)frame->format,
-							width, height, AV_PIX_FMT_NV12, SWS_BILINEAR, nullptr, nullptr, nullptr);
-
-						if (!sws) {
-							video.failed = true;
-							return VIDEO_DECODE_ERROR;
+						// Only blame NVDEC when hardware frames were actually
+						// produced earlier; an error before the first frame can
+						// be the container or the bitstream itself
+						if (result == VIDEO_DECODE_ERROR && video.hardwareActive) {
+							printf ("[lime-switch/video] NVDEC failed to decode this stream, video stops\n");
+							fflush (stdout);
 						}
 
-						if (yuvData[0]) av_freep (&yuvData[0]);
-
-						memset (yuvData, 0, sizeof (yuvData));
-						memset (yuvLineSize, 0, sizeof (yuvLineSize));
-
-						if (av_image_alloc (yuvData, yuvLineSize, width, height, AV_PIX_FMT_NV12, 32) < 0) {
-							video.failed = true;
-							return VIDEO_DECODE_ERROR;
-						}
-
-						yuvWidth = width;
-						yuvHeight = height;
+						return result;
 
 					}
 
-					sws_scale (sws, frame->data, frame->linesize, 0, height, yuvData, yuvLineSize);
+					AVFrame* timing = video.frame;
+					AVFrame* frame = timing;
+					int width = timing->width;
+					int height = timing->height;
+
+					if (width <= 0 || height <= 0) continue;
+
+					bool hardwareFrame = timing->format == AV_PIX_FMT_NVTEGRA;
+
+					// The decoder only picks the surface when the first frame
+					// is parsed, so the real mode is known here and not in
+					// Open(). One line per file is enough to spot whether
+					// NVDEC took the stream.
+					if (!video.reported) {
+
+						video.reported = true;
+						video.hardwareActive = hardwareFrame;
+
+						printf ("[lime-switch/video] %s: %s decoding\n",
+							video.codec->codec->name, hardwareFrame ? "nvtegra (NVDEC)" : "software");
+						fflush (stdout);
+
+					}
+
+					if (hardwareFrame) {
+
+						if (!video.transfer) video.transfer = av_frame_alloc ();
+
+						if (!video.transfer) {
+							video.failed = true;
+							return VIDEO_DECODE_ERROR;
+						}
+
+						AVHWFramesContext* hardware = (AVHWFramesContext*)timing->hw_frames_ctx->data;
+
+						// Reuse the buffer between frames and only rebuild it
+						// when the resolution or the surface format changes
+						if (!video.transfer->buf[0] || video.transfer->width != width
+							|| video.transfer->height != height || video.transfer->format != hardware->sw_format) {
+
+							av_frame_unref (video.transfer);
+
+							if (!AllocateLinearFrame (video.transfer, width, height, hardware->sw_format)) {
+								video.failed = true;
+								return VIDEO_DECODE_ERROR;
+							}
+
+						}
+
+						int error = av_hwframe_transfer_data (video.transfer, timing, 0);
+
+						if (error < 0) {
+							LogError ("av_hwframe_transfer_data", error);
+							printf ("[lime-switch/video] NVDEC frame transfer failed, video stops\n");
+							fflush (stdout);
+							video.failed = true;
+							return VIDEO_DECODE_ERROR;
+						}
+
+						frame = video.transfer;
+
+					}
 
 					planes->width = width;
 					planes->height = height;
 
-					planes->y = yuvData[0];
-					planes->yStride = yuvLineSize[0];
+					if (frame->format == AV_PIX_FMT_NV12) {
 
-					// NV12 keeps chroma interleaved as U, V pairs
-					planes->u = yuvData[1];
-					planes->v = yuvData[1] + 1;
-					planes->uvStride = yuvLineSize[1];
-					planes->uvPixelStride = 2;
+						// Already the layout Lime wants: 8-bit NVDEC output is
+						// NV12 and the VIC copy keeps it that way, so there is
+						// no conversion pass to run
+						planes->y = frame->data[0];
+						planes->yStride = frame->linesize[0];
 
-					SetColorInfo (planes, frame, width, height);
+						// NV12 keeps chroma interleaved as U, V pairs
+						planes->u = frame->data[1];
+						planes->v = frame->data[1] + 1;
+						planes->uvStride = frame->linesize[1];
+						planes->uvPixelStride = 2;
 
-					*time = FrameTime (&video, frame, 0);
+					} else {
 
-					double frameDuration = frame->duration * av_q2d (video.stream->time_base);
+						if (!sws || width != yuvWidth || height != yuvHeight || (AVPixelFormat)frame->format != swsFormat) {
+
+							if (sws) sws_freeContext (sws);
+
+							sws = sws_getContext (width, height, (AVPixelFormat)frame->format,
+								width, height, AV_PIX_FMT_NV12, SWS_BILINEAR, nullptr, nullptr, nullptr);
+
+							if (!sws) {
+								video.failed = true;
+								return VIDEO_DECODE_ERROR;
+							}
+
+							if (yuvData[0]) av_freep (&yuvData[0]);
+
+							memset (yuvData, 0, sizeof (yuvData));
+							memset (yuvLineSize, 0, sizeof (yuvLineSize));
+
+							if (av_image_alloc (yuvData, yuvLineSize, width, height, AV_PIX_FMT_NV12, 32) < 0) {
+								video.failed = true;
+								return VIDEO_DECODE_ERROR;
+							}
+
+							yuvWidth = width;
+							yuvHeight = height;
+							swsFormat = (AVPixelFormat)frame->format;
+
+						}
+
+						sws_scale (sws, frame->data, frame->linesize, 0, height, yuvData, yuvLineSize);
+
+						planes->y = yuvData[0];
+						planes->yStride = yuvLineSize[0];
+
+						// NV12 keeps chroma interleaved as U, V pairs
+						planes->u = yuvData[1];
+						planes->v = yuvData[1] + 1;
+						planes->uvStride = yuvLineSize[1];
+						planes->uvPixelStride = 2;
+
+					}
+
+					SetColorInfo (planes, timing, width, height);
+
+					*time = FrameTime (&video, timing, 0);
+
+					double frameDuration = timing->duration * av_q2d (video.stream->time_base);
 
 					if (frameDuration <= 0 && video.stream->avg_frame_rate.num > 0) {
 						frameDuration = av_q2d (av_inv_q (video.stream->avg_frame_rate));
@@ -515,7 +808,7 @@ namespace lime {
 
 				Close ();
 
-				VIDEO_LOG ("[lime-switch] video: opening %s\n", path ? path : "(null)");
+				VIDEO_LOG ("[lime-switch/video] video: opening %s\n", path ? path : "(null)");
 
 				interruptCallback.opaque = this;
 				interruptCallback.callback = [] (void* opaque) -> int {
@@ -526,7 +819,7 @@ namespace lime {
 
 				// Video is optional: a file may be audio only, and the video
 				// stream may use a codec this build of FFmpeg lacks
-				if (OpenStream (&video, path, AVMEDIA_TYPE_VIDEO, &interruptCallback, &error)) {
+				if (OpenStream (&video, path, AVMEDIA_TYPE_VIDEO, &interruptCallback, &error, hardwareDecoding)) {
 
 					info->hasVideo = true;
 					info->width = video.codec->width > 0 ? video.codec->width : video.stream->codecpar->width;
@@ -587,7 +880,7 @@ namespace lime {
 
 				nextAudioTime = 0;
 
-				VIDEO_LOG ("[lime-switch] video: opened %s -> video=%d audio=%d %dx%d %.2fs, %d ch @ %d Hz\n",
+				VIDEO_LOG ("[lime-switch/video] video: opened %s -> video=%d audio=%d %dx%d %.2fs, %d ch @ %d Hz\n",
 					path ? path : "(null)", info->hasVideo ? 1 : 0, info->hasAudio ? 1 : 0,
 					info->width, info->height, info->duration, info->audioChannels, info->audioSampleRate);
 
@@ -704,6 +997,7 @@ namespace lime {
 			int yuvLineSize[4] = {};
 			int yuvWidth = 0;
 			int yuvHeight = 0;
+			AVPixelFormat swsFormat = AV_PIX_FMT_NONE;
 
 	};
 

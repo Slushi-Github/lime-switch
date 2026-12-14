@@ -795,6 +795,7 @@ class SwitchPlatform extends PlatformTarget
 		if (!FileSystem.exists(nxlink))
 		{
 			Log.error('lime-switch: nxlink not found at $nxlink (install switch-tools)');
+			return;
 		}
 
 		final arguments = (consoleIP == null || consoleIP == "")
@@ -805,6 +806,13 @@ class SwitchPlatform extends PlatformTarget
 
 		// hxp throws on a non-zero exit, so the check below would never run.
 		final exitCode = runCommandExitCode(nxlink, arguments);
+
+		// Ctrl+C ends `lime test` by stopping nxlink with SIGINT. That is the
+		// expected way out, not a connection failure, so stay quiet about it.
+		if (wasInterrupted(exitCode))
+		{
+			return;
+		}
 
 		if (exitCode != 0)
 		{
@@ -2001,6 +2009,29 @@ class SwitchPlatform extends PlatformTarget
 		}
 
 		return exitCode;
+	}
+
+	/**
+	 * Whether `runCommandExitCode` returned a child stopped by a signal (for
+	 * example Ctrl+C) instead of a real non-zero exit status. `Sys.command`
+	 * runs through `system()`, which reports a signaled child as
+	 * `signal << 8` on POSIX (SIGINT is 512); some shells report the same as
+	 * `128 + signal` (SIGINT 130, SIGQUIT 131, SIGTERM 143). On Windows the
+	 * equivalent is `STATUS_CONTROL_C_EXIT` (0xC000013A).
+	 */
+	private static function wasInterrupted(exitCode:Int):Bool
+	{
+		if (System.hostPlatform == HostPlatform.WINDOWS)
+		{
+			return exitCode == -1073741510;
+		}
+
+		if ((exitCode & 0xFF00) != 0)
+		{
+			return true;
+		}
+
+		return exitCode == 130 || exitCode == 131 || exitCode == 143;
 	}
 
 	/**

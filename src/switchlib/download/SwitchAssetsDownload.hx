@@ -55,6 +55,12 @@ final class SwitchAssetsDownload
 
 	private static inline final SIGNATURE_TIMEOUT = 4.0;
 
+	// The first TLS connection of the process is also the one that loads the
+	// root store. If that load fails, the chain is not cached, so a fresh
+	// socket makes Haxe try again; one retry turns a transient failure into a
+	// normal boot instead of "keeping the installed assets".
+	private static inline final SIGNATURE_ATTEMPTS = 2;
+
 	public function new(state:SwitchDownloadState, contentRoot:String, checkSignature:Bool)
 	{
 		this.state = state;
@@ -347,21 +353,25 @@ final class SwitchAssetsDownload
 	**/
 	private function fetchSignatureTable():String
 	{
-		try
+		for (attempt in 1...SIGNATURE_ATTEMPTS + 1)
 		{
-			SwitchHttpDownload.download(SwitchDownloadConfig.signatureUrl, temporarySignature, null, null, SIGNATURE_TIMEOUT);
+			try
+			{
+				SwitchHttpDownload.download(SwitchDownloadConfig.signatureUrl, temporarySignature, null, null, SIGNATURE_TIMEOUT);
 
-			final text = StringTools.trim(File.getContent(temporarySignature));
-			deleteSignatureFile();
+				final text = StringTools.trim(File.getContent(temporarySignature));
+				deleteSignatureFile();
 
-			return (text.length > 0) ? text : null;
+				return (text.length > 0) ? text : null;
+			}
+			catch (e:Dynamic)
+			{
+				log('Signature fetch failed (attempt $attempt/$SIGNATURE_ATTEMPTS): ' + Std.string(e));
+				deleteSignatureFile();
+			}
 		}
-		catch (e:Dynamic)
-		{
-			log("Signature fetch failed: " + Std.string(e));
-			deleteSignatureFile();
-			return null;
-		}
+
+		return null;
 	}
 
 	/**

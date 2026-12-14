@@ -114,7 +114,20 @@ final class SwitchHttpDownload
 		}
 
 		socket.setTimeout(connectTimeout);
-		socket.connect(host, parts.port);
+
+		try
+		{
+			socket.connect(host, parts.port);
+		}
+		catch (e:Dynamic)
+		{
+			// connect() also runs the TLS handshake on a secure socket, and a
+			// failed handshake would otherwise leak the socket and its TLS
+			// context. The signature check retries with a new socket.
+			closeSocket(socket);
+			throw e;
+		}
+
 		socket.setTimeout(readTimeout);
 		return socket;
 	}

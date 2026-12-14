@@ -191,7 +191,7 @@ haxelib run lime deploy switch
 haxelib run lime clean switch
 ```
 
-`haxelib run lime run switch` blocks while `nxlink -s` streams the log; wrap it in `timeout` on Linux and macOS for scripts. The console must be in hbmenu with NetLoader opened. The application closes the nxlink socket on every exit path, including `lime.system.System.exit()`, so `nxlink` stops streaming as soon as the app quits.
+`haxelib run lime run switch` blocks while `nxlink -s` streams the log; wrap it in `timeout` on Linux and macOS for scripts, or press Ctrl+C to stop it. Stopping `nxlink` with Ctrl+C is treated as a normal end, not as an error; the connection error is only reported when `nxlink` cannot reach the console. The console must be in hbmenu with NetLoader opened. The application closes the nxlink socket on every exit path, including `lime.system.System.exit()`, so `nxlink` stops streaming as soon as the app quits.
 
 ### Output
 
@@ -454,7 +454,7 @@ lime-switch is an external target handler: Lime serializes the parsed `HXProject
 | `NXWindowAppearance.cpp` | `ui/WindowAppearance.cpp` | No X11 appearance code |
 | `NXSystem.cpp` | `system/System.cpp` | Removes the glibc `__fdelt_chk` shim newlib does not provide |
 | `NXOpenGLBindings.cpp` | `graphics/opengl/OpenGLBindings.cpp` | Resolves extensions with `SDL_GL_GetProcAddress` instead of `dlopen("libGL.so.1")` |
-| `NXVideoBackend.cpp` | (new) | FFmpeg demux/decode backend for `VideoDecoder` |
+| `NXVideoBackend.cpp` | (new) | FFmpeg demux/decode backend for `VideoDecoder`; decodes on NVDEC through `nvtegra` and falls back to software |
 | `SDLSoundStubs.cpp` | (new) | No-op `lime_sdl_sound_*` primes, since SDL_sound is not built |
 
 The pixman group also drops the ARM64 NEON assembly: devkitA64's assembler cannot parse the headers force-included by the NX toolchain. pixman falls back to portable C.
@@ -474,7 +474,7 @@ Compiling SDL inside the archive is what makes the runtime GL selection possible
 
 OpenAL Soft on devkitPro is built with its SDL2 backend, and Lime opens the device from `AudioManager.init()` before its own SDL video init. `Main.cpp` starts `SDL_INIT_AUDIO` as early as possible so the first `alcOpenDevice()` succeeds.
 
-Video decoding uses FFmpeg in NVDEC mode.
+Video decoding uses FFmpeg's `nvtegra` hwaccel, which drives the Switch NVDEC engine for the codecs it implements (H.264, HEVC, VP8, VP9, MPEG-2, VC-1, MJPEG). Decoded frames are copied out of the hardware surface with the VIC engine; 8-bit output is already NV12, so neither the decode nor the copy runs on the CPU, while 10-bit surfaces are converted to NV12 with swscale after the copy. Streams the hardware does not offer, such as an unsupported profile or an AV1 file (which uses dav1d), fall back to software decoding; `VideoDecoder.hardwareDecoding` turns the attempt off entirely.
 
 ## Project layout
 
@@ -553,6 +553,10 @@ haxelib run lime rebuild switch -clean
 ### `nxlink` fails or is not found
 
 Install `switch-tools` (part of `switch-dev`), verify `DEVKITPRO`, and confirm the console is in hbmenu with NetLoader running. The default port is `28280`.
+
+### HTTPS fails with `X509 - Certificate verification failed`
+
+`sys.ssl.Socket` uses the console's trusted root store first, loaded by HxNXRuntime. On some boots/firmwares libnx `sslGetCertificates` fails (`[HxNXRuntime/ssl] ... 0x6159`); rebooting the console usually restores it. When the store cannot be read, HxNXRuntime falls back to a bundled Mozilla CA set so downloads and update checks keep working without disabling verification. The `[HxNXRuntime/ssl]` lines on `nxlink` are printed only when loading the store fails.
 
 ### `deploy` does not create a package
 
