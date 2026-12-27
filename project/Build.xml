@@ -1,0 +1,308 @@
+<xml>
+	<!--
+		lime-switch: static liblime.a build for Nintendo Switch.
+
+		This is an adapted copy of Lime's project/Build.xml. It is executed from
+		lime-switch's project/ directory, which mirrors Lime's project/ layout:
+		limeUpstream/{src,include,lib} are symlinks into the active Lime checkout,
+		and src/ holds lime-switch's own Switch overrides in subfolders mirroring
+		Lime's project/src. That keeps Lime unmodified and lets the relative paths
+		below stay valid. src/nxinternal/stubs holds fallback C headers, and
+		switch-files.xml applies the overrides.
+
+		Only the native libraries that are actually bundled in Lime's
+		submodules are compiled here: Cairo and pixman, plus LZMA, PNG and
+		zlib. SDL2, OpenAL, FreeType, HarfBuzz, JPEG, Ogg and Vorbis come from
+		DevKitPro's portlibs. PNG and zlib are compiled from Lime because
+		Lime's PNG.cpp uses libpng's internal pngstruct.h.
+
+		SDL_sound is deliberately not built: audio decoding uses OpenAL Soft for
+		output and Lime's own Vorbis bindings (Ogg) / WAV decoder (PCM), the
+		same combination lime-nx used on Switch.
+	-->
+
+	<set name="HXCPP_CPP11" value="1" />
+
+	<include name="${HXCPP}/build-tool/BuildCommon.xml" />
+
+	<set name="LIME_CAIRO" value="1" />
+	<set name="LIME_PIXMAN" value="1" />
+	<set name="LIME_LZMA" value="1" />
+	<set name="LIME_PNG" value="1" />
+	<set name="LIME_ZLIB" value="1" />
+
+	<set name="LIME_FREETYPE" value="1" />
+	<set name="LIME_HARFBUZZ" value="1" />
+	<set name="LIME_JPEG" value="1" />
+	<set name="LIME_OGG" value="1" />
+	<set name="LIME_VORBIS" value="1" />
+
+	<set name="LIME_SDL" value="1" />
+	<set name="LIME_OPENGL" value="1" />
+	<set name="LIME_OPENAL" value="1" />
+	<set name="LIME_OPENALSOFT" value="1" />
+
+	<!--
+		Vulkan and OpenGL coexist in the same liblime.a. Lime 8.4's
+		SDLWindow/ExternalInterface already contain the Vulkan code path
+		unconditionally, so the library is built once with Vulkan support
+		compiled in. Apps that do not want Vulkan simply do not pass
+		-Dlime_vulkan: they never link libvulkan.a and the window falls back
+		to OpenGL at runtime. No liblime.a rebuild is needed to toggle it.
+	-->
+	<set name="LIME_VULKAN" value="1" />
+
+	<set name="NATIVE_TOOLKIT_PATH" value="limeUpstream/lib" unless="NATIVE_TOOLKIT_PATH" />
+
+	<!--
+		Switch-only sources (currently SDL2) live under switchLibs/ instead
+		of under limeUpstream/lib/, which is Lime's own project/lib and must stay
+		untouched.
+	-->
+	<set name="LIME_SWITCH_LIBS" value="switchLibs" unless="LIME_SWITCH_LIBS" />
+
+	<set name="NATIVE_TOOLKIT_HAVE_CAIRO" value="1" if="LIME_CAIRO" />
+	<set name="NATIVE_TOOLKIT_HAVE_FREETYPE" value="1" if="LIME_FREETYPE" />
+	<set name="NATIVE_TOOLKIT_HAVE_PNG" value="1" if="LIME_PNG" />
+	<set name="NATIVE_TOOLKIT_HAVE_SDL" value="1" if="LIME_SDL" />
+
+	<set name="PORTLIBS_PATH" value="${DEVKITPRO}/portlibs/switch" />
+
+	<files id="lime">
+
+		<compilerflag value="-std=c++11" />
+		<!-- Vulkan and OpenGL coexist: ExternalInterface.cpp must compile the
+			real lime_vulkan_renderer_* bindings (not the stubs) in every
+			liblime.a. Apps that do not pass -Dlime_vulkan still work; they
+			just never create a Vulkan window and never link libvulkan.a. -->
+		<compilerflag value="-DLIME_VULKAN" if="LIME_VULKAN" />
+		<!-- Mesa's Khronos headers + VK_NN_vi_surface (NWindow WSI). The staged
+			runtime headers (build/vulkan/include) win when present; otherwise
+			use the pinned Mesa submodule so rebuilding liblime.a doesn't force a
+			Vulkan runtime download for projects that never enable it. Kept at
+			group level because ExternalInterface.cpp includes VKRenderer.h. -->
+		<compilerflag value="-Ibuild/vulkan/include" if="LIME_VULKAN" />
+		<compilerflag value="-IswitchLibs/mesa-switch/include" if="LIME_VULKAN" />
+		<compilerflag value="-DVK_USE_PLATFORM_VI_NN" if="LIME_VULKAN" />
+		<!-- newlib hides POSIX declarations such as fdopen() with
+			-std=c++11 (__STRICT_ANSI__); keep them visible. -->
+		<compilerflag value="-D_POSIX_C_SOURCE=200809L" />
+		<compilerflag value="-I." />
+		<compilerflag value="-IlimeUpstream/include" />
+		<compilerflag value="-Isrc/nxinternal/stubs" />
+		<compilerflag value="-I${NATIVE_TOOLKIT_PATH}/hashlink/src" />
+		<compilerflag value="-I${NATIVE_TOOLKIT_PATH}/custom/freetype/include/" />
+		<compilerflag value="-I${NATIVE_TOOLKIT_PATH}/freetype/include/" />
+		<compilerflag value="-I${PORTLIBS_PATH}/include" />
+		<compilerflag value="-I${PORTLIBS_PATH}/include/SDL2" />
+		<compilerflag value="-I${PORTLIBS_PATH}/include/freetype2" />
+		<compilerflag value="-I${PORTLIBS_PATH}/include/harfbuzz" />
+
+		<file name="limeUpstream/src/ExternalInterface.cpp" />
+
+		<section if="LIME_CAIRO">
+			<compilerflag value="-I${NATIVE_TOOLKIT_PATH}/custom/cairo/src/" />
+			<compilerflag value="-I${NATIVE_TOOLKIT_PATH}/custom/cairo/configs/default/" />
+			<compilerflag value="-I${NATIVE_TOOLKIT_PATH}/cairo/src/" />
+			<compilerflag value="-I${NATIVE_TOOLKIT_PATH}/custom/pixman/pixman/" />
+			<compilerflag value="-I${NATIVE_TOOLKIT_PATH}/pixman/pixman/" />
+			<compilerflag value="-DNDEBUG" unless="debug" />
+			<compilerflag value="-DHAVE_CONFIG_H" />
+			<compilerflag value="-DLIME_CAIRO" />
+			<compilerflag value="-DCAIRO_HAS_FT_FONT" />
+			<compilerflag value="-Wno-attributes" />
+			<compilerflag value="-Wno-enum-conversion" />
+
+			<file name="limeUpstream/src/graphics/cairo/CairoBindings.cpp" />
+		</section>
+
+		<section if="LIME_FREETYPE">
+			<compilerflag value="-DLIME_FREETYPE" />
+			<compilerflag value="-DLIME_FREETYPE_LEGACY_METRICS" />
+
+			<file name="limeUpstream/src/text/Font.cpp" />
+			<file name="limeUpstream/src/text/SystemFonts.cpp" />
+
+			<section if="LIME_HARFBUZZ">
+				<compilerflag value="-DLIME_HARFBUZZ" />
+
+				<file name="limeUpstream/src/text/harfbuzz/HarfbuzzBindings.cpp" />
+			</section>
+		</section>
+
+		<section if="LIME_JPEG">
+			<compilerflag value="-DLIME_JPEG" />
+
+			<file name="limeUpstream/src/graphics/format/JPEG.cpp" />
+		</section>
+
+		<section if="LIME_LZMA">
+			<compilerflag value="-I${NATIVE_TOOLKIT_PATH}/lzma/src" />
+			<compilerflag value="-DLIME_LZMA" />
+
+			<file name="limeUpstream/src/utils/compress/LZMA.cpp" />
+		</section>
+
+		<section if="LIME_OGG">
+			<compilerflag value="-DLIME_OGG" />
+
+			<file name="limeUpstream/src/media/containers/OGG.cpp" />
+		</section>
+
+		<section if="LIME_OPENAL">
+			<compilerflag value="-DLIME_OPENAL" />
+			<compilerflag value="-DLIME_OPENALSOFT" />
+			<compilerflag value="-DAL_LIBTYPE_STATIC=1" />
+			<compilerflag value="-DAL_ALEXT_PROTOTYPES" />
+
+			<file name="limeUpstream/src/media/openal/OpenALBindings.cpp" />
+		</section>
+
+		<section if="LIME_OPENGL">
+			<compilerflag value="-DLIME_OPENGL" />
+
+			<file name="limeUpstream/src/graphics/opengl/OpenGLBindings.cpp" />
+		</section>
+
+		<section if="LIME_PNG">
+			<compilerflag value="-I${NATIVE_TOOLKIT_PATH}/custom/png/" />
+			<compilerflag value="-I${NATIVE_TOOLKIT_PATH}/png/" />
+			<compilerflag value="-I${NATIVE_TOOLKIT_PATH}/zlib/" />
+			<compilerflag value="-DLIME_PNG" />
+
+			<file name="limeUpstream/src/graphics/format/PNG.cpp" />
+		</section>
+
+		<section if="LIME_SDL">
+			<compilerflag value="-DLIME_SDL" />
+			<compilerflag value="-DHAVE_LIBC" />
+			<compilerflag value="-DHAVE_STDIO_H" />
+
+			<file name="limeUpstream/src/backend/sdl/SDLApplication.cpp" />
+			<file name="limeUpstream/src/backend/sdl/SDLGamepad.cpp" />
+			<file name="limeUpstream/src/backend/sdl/SDLJoystick.cpp" />
+			<file name="limeUpstream/src/backend/sdl/SDLSensor.cpp" />
+			<file name="limeUpstream/src/backend/sdl/SDLKeyCode.cpp" />
+			<file name="limeUpstream/src/backend/sdl/SDLMenuStub.cpp" />
+			<file name="limeUpstream/src/backend/sdl/SDLWebViewStub.cpp" />
+			<file name="limeUpstream/src/backend/sdl/SDLMutex.cpp" />
+			<file name="limeUpstream/src/backend/sdl/SDLSystem.cpp" />
+			<file name="limeUpstream/src/backend/sdl/SDLWindow.cpp" />
+		</section>
+
+		<section if="LIME_VORBIS">
+			<compilerflag value="-DLIME_VORBIS" />
+
+			<file name="limeUpstream/src/media/codecs/vorbis/VorbisBindings.cpp" />
+			<file name="limeUpstream/src/media/codecs/vorbis/VorbisFile.cpp" />
+		</section>
+
+		<section if="LIME_ZLIB">
+			<compilerflag value="-I${NATIVE_TOOLKIT_PATH}/custom/zlib-ng/" />
+			<compilerflag value="-DLIME_ZLIB" />
+
+			<file name="limeUpstream/src/utils/compress/Zlib.cpp" />
+		</section>
+
+		<section if="LIME_VULKAN">
+			<file name="limeUpstream/src/graphics/vulkan/VKRenderer.cpp" />
+		</section>
+
+		<file name="limeUpstream/src/app/ApplicationEvent.cpp" />
+		<file name="limeUpstream/src/graphics/Image.cpp" />
+		<file name="limeUpstream/src/graphics/ImageBuffer.cpp" />
+		<file name="limeUpstream/src/graphics/format/GIF.cpp" />
+		<file name="limeUpstream/src/graphics/RenderEvent.cpp" />
+		<file name="limeUpstream/src/graphics/utils/ImageDataUtil.cpp" />
+		<file name="limeUpstream/src/hx/CFFIExt.cpp" />
+		<file name="limeUpstream/src/math/ColorMatrix.cpp" />
+		<file name="limeUpstream/src/math/Matrix3.cpp" />
+		<file name="limeUpstream/src/math/Rectangle.cpp" />
+		<file name="limeUpstream/src/math/Vector2.cpp" />
+		<file name="limeUpstream/src/media/AudioBuffer.cpp" />
+		<file name="limeUpstream/src/media/AudioInputPermission.cpp" />
+		<file name="limeUpstream/src/media/CameraCapture.cpp" />
+		<file name="limeUpstream/src/media/CameraCaptureBindings.cpp" />
+		<file name="limeUpstream/src/media/VoiceCapture.cpp" />
+		<file name="limeUpstream/src/media/VoiceCaptureBindings.cpp" />
+		<file name="limeUpstream/src/media/containers/WAV.cpp" />
+		<file name="limeUpstream/src/media/video/VideoDecoder.cpp" />
+		<file name="limeUpstream/src/media/video/VideoDecoderBindings.cpp" />
+		<file name="limeUpstream/src/net/LocalSocket.cpp" />
+		<file name="limeUpstream/src/net/LocalSocketBindings.cpp" />
+		<file name="limeUpstream/src/net/LocalSocketEvent.cpp" />
+		<file name="limeUpstream/src/system/CFFI.cpp" />
+		<file name="limeUpstream/src/system/CFFIPointer.cpp" />
+		<file name="limeUpstream/src/system/ClipboardEvent.cpp" />
+		<file name="limeUpstream/src/system/Display.cpp" />
+		<file name="limeUpstream/src/system/DisplayMode.cpp" />
+		<file name="limeUpstream/src/system/Geolocation.cpp" />
+		<file name="limeUpstream/src/system/GeolocationBindings.cpp" />
+		<file name="limeUpstream/src/system/GeolocationEvent.cpp" />
+		<file name="limeUpstream/src/system/GeolocationStub.cpp" />
+		<file name="limeUpstream/src/system/Locale.cpp" />
+		<file name="limeUpstream/src/system/OrientationEvent.cpp" />
+		<file name="limeUpstream/src/system/SecureRandom.cpp" />
+		<file name="limeUpstream/src/system/SecureStorage.cpp" />
+		<file name="limeUpstream/src/system/SensorEvent.cpp" />
+		<file name="limeUpstream/src/system/System.cpp" />
+		<file name="limeUpstream/src/system/SystemFiles.cpp" />
+		<file name="limeUpstream/src/system/SystemGC.cpp" />
+		<file name="limeUpstream/src/system/ValuePointer.cpp" />
+		<file name="limeUpstream/src/ui/DragEvent.cpp" />
+		<file name="limeUpstream/src/ui/DropEvent.cpp" />
+		<file name="limeUpstream/src/ui/GamepadEvent.cpp" />
+		<file name="limeUpstream/src/ui/WebViewBindings.cpp" />
+		<file name="limeUpstream/src/ui/JoystickEvent.cpp" />
+		<file name="limeUpstream/src/ui/KeyEvent.cpp" />
+		<file name="limeUpstream/src/ui/MenuEvent.cpp" />
+		<file name="limeUpstream/src/ui/MouseEvent.cpp" />
+		<file name="limeUpstream/src/ui/TextEvent.cpp" />
+		<file name="limeUpstream/src/ui/TouchEvent.cpp" />
+		<file name="limeUpstream/src/ui/TrayIconEvent.cpp" />
+		<file name="limeUpstream/src/ui/WindowEvent.cpp" />
+		<file name="limeUpstream/src/ui/WindowAppearance.cpp" />
+		<file name="limeUpstream/src/utils/ArrayBufferView.cpp" />
+		<file name="limeUpstream/src/utils/Bytes.cpp" />
+	</files>
+
+	<include name="limeUpstream/lib/cairo-files.xml" />
+	<include name="limeUpstream/lib/freetype-files.xml" />
+	<include name="limeUpstream/lib/lzma-files.xml" />
+	<include name="limeUpstream/lib/pixman-files.xml" />
+	<include name="limeUpstream/lib/png-files.xml" />
+	<include name="limeUpstream/lib/zlib-files.xml" />
+
+	<!-- SDL2 compiled from source instead of using DevKitPro's portlibs -->
+	<include name="switchLibs/sdl-files.xml" />
+
+	<!-- Native overrides (SDLWindow, WindowAppearance, OpenGLBindings). -->
+	<include name="switch-files.xml" />
+
+	<set name="DEBUGEXTRA" value="-debug" if="fulldebug" />
+
+	<!--
+		hxcpp sets HX_TARGET_SUFFIX ("-64" on 64-bit targets) and Lime's
+		Build.xml appends it to the library name. lime-switch requires the
+		archive to be exactly build/liblime.a, so the name is fixed here.
+	-->
+	<target id="lime" output="liblime" tool="linker" toolid="${STD_MODULE_LINK}">
+		<outdir name="build" />
+
+		<files id="lime" />
+
+		<files id="native-toolkit-cairo" if="LIME_CAIRO" />
+		<files id="native-toolkit-freetype" if="LIME_FREETYPE" />
+		<files id="native-toolkit-lzma" if="LIME_LZMA" />
+		<files id="native-toolkit-pixman" if="LIME_PIXMAN" />
+		<files id="native-toolkit-png" if="LIME_PNG" />
+		<files id="native-toolkit-zlib" if="LIME_ZLIB" />
+		<files id="native-toolkit-zlib-neon" if="LIME_ZLIB" unless="LIME_ZLIB_X86 || rpi || emscripten" />
+		<files id="native-toolkit-zlib-armv8" if="LIME_ZLIB LIME_ZLIB_ARM64" />
+		<files id="native-toolkit-sdl" if="LIME_SDL" />
+	</target>
+
+	<target id="default">
+		<target id="lime" />
+	</target>
+</xml>

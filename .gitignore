@@ -1,14 +1,10 @@
 # Generated native build workspace
-/project/Build.xml
 /project/obj/
 /project/build/
 /project/toolchain/
-/project/src
-/project/include
-/project/lib
-
-# Root scratch/build output
-/build/
+/project/limeUpstream/
+/project/limeSource/
+/project/.limeSource
 
 # Application and tool output
 Export/

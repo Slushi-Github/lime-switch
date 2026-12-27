@@ -133,7 +133,7 @@
 		<file name="${LIME_SWITCH_LIBS}/sdl/src/render/vitagxm/SDL_render_vita_gxm_memory.c" />
 		<file name="${LIME_SWITCH_LIBS}/sdl/src/render/vitagxm/SDL_render_vita_gxm_tools.c" />
 		<file name="${LIME_SWITCH_LIBS}/sdl/src/sensor/SDL_sensor.c" />
-		<file name="${LIME_SWITCH_LIBS}/sdl/src/sensor/dummy/SDL_dummysensor.c" />
+		<file name="${LIME_SWITCH_LIBS}/sdl/src/sensor/switch/SDL_switchsensor.c" />
 		<file name="${LIME_SWITCH_LIBS}/sdl/src/stdlib/SDL_crc16.c" />
 		<file name="${LIME_SWITCH_LIBS}/sdl/src/stdlib/SDL_crc32.c" />
 		<file name="${LIME_SWITCH_LIBS}/sdl/src/stdlib/SDL_getenv.c" />

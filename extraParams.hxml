@@ -1,1 +1,3 @@
---macro switchlib.macros.ApplicationMacro.init()
+--macro internal.macros.ApplicationMacro.init()
+--macro internal.macros.SensorMacro.init()
+--macro internal.macros.NativeApplicationSensorMacro.init()

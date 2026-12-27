@@ -347,7 +347,7 @@
 /* #undef SDL_SENSOR_ANDROID */
 /* #undef SDL_SENSOR_COREMOTION */
 /* #undef SDL_SENSOR_WINDOWS */
-#define SDL_SENSOR_DUMMY 1
+#define SDL_SENSOR_SWITCH 1
 
 /* Enable various shared object loading systems */
 /* #undef SDL_LOADSO_DLOPEN */

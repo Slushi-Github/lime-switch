@@ -1,13 +1,16 @@
+import haxe.Json;
 import haxe.Unserializer;
 
 import sys.FileSystem;
 import sys.io.File;
 
+import hxp.Haxelib;
 import hxp.Log;
+import hxp.Path;
 
 import lime.tools.HXProject;
 
-import switchlib.SwitchPlatform;
+import internal.build.SwitchPlatform;
 
 /**
 	Entry point for `haxelib run lime-switch <command> <project-data> [flags]`.
@@ -102,7 +105,7 @@ class RunSwitch
 
 		if (!FileSystem.exists(projectFile))
 		{
-			Log.error('lime-switch: project data file not found at $projectFile');
+			Log.error('lime-switch: Project data file not found at $projectFile');
 			Sys.exit(1);
 			return;
 		}
@@ -115,7 +118,7 @@ class RunSwitch
 
 			if (project == null)
 			{
-				Log.error("lime-switch: empty project data");
+				Log.error("lime-switch: Empty project data");
 				Sys.exit(1);
 				return;
 			}
@@ -132,6 +135,8 @@ class RunSwitch
 			HXProject._environment = project.environment;
 			HXProject._projectFilePath = project.projectFilePath;
 
+			overrideLimePath(project);
+
 			var platform = new SwitchPlatform(command, project, project.targetFlags);
 			platform.traceEnabled = traceEnabled;
 			platform.execute(additionalArguments);
@@ -140,6 +145,81 @@ class RunSwitch
 		{
 			Log.error(e);
 			Sys.exit(1);
+		}
+	}
+
+	private static function overrideLimePath(project:HXProject):Void
+	{
+		final limePath = findLimeCheckout(project);
+
+		if (limePath != null)
+		{
+			Haxelib.setOverridePath(new Haxelib("lime"), limePath);
+		}
+	}
+
+	/**
+		Restores the Lime checkout that the Lime process actually loaded.
+
+		That process parses `project.xml` (including `<haxelib name="lime"
+		path="...">`, `--haxelib-lime=...`, custom repositories and a project
+		local `.haxelib/`) and fills `Haxelib.pathOverrides`, but this script
+		runs in another process and `HXProject` does not serialize those
+		overrides. Lime's own `include.xml` adds `<limeRoot>/templates` to
+		`project.templatePaths`, so that path identifies the checkout that was
+		really used.
+	**/
+	private static function findLimeCheckout(project:HXProject):String
+	{
+		if (project.templatePaths == null)
+		{
+			return null;
+		}
+
+		for (templatePath in project.templatePaths)
+		{
+			if (templatePath == null)
+			{
+				continue;
+			}
+
+			final path = Path.standardize(templatePath);
+
+			if (Path.withoutDirectory(path) != "templates")
+			{
+				continue;
+			}
+
+			final root = Path.directory(path);
+
+			if (isLimeCheckout(root))
+			{
+				return root;
+			}
+		}
+
+		return null;
+	}
+
+	private static function isLimeCheckout(path:String):Bool
+	{
+		final jsonPath = Path.combine(path, "haxelib.json");
+
+		if (!FileSystem.isDirectory(path)
+			|| !FileSystem.exists(jsonPath)
+			|| !FileSystem.exists(Path.combine(path, "include.xml")))
+		{
+			return false;
+		}
+
+		try
+		{
+			final json:Dynamic = Json.parse(File.getContent(jsonPath));
+			return json != null && json.name == "lime";
+		}
+		catch (e:Dynamic)
+		{
+			return false;
 		}
 	}
 
