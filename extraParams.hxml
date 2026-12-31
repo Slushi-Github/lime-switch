@@ -1,3 +1,4 @@
 --macro internal.macros.ApplicationMacro.init()
 --macro internal.macros.SensorMacro.init()
 --macro internal.macros.NativeApplicationSensorMacro.init()
+--macro internal.macros.SystemInfoMacro.init()
