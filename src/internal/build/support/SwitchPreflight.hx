@@ -46,6 +46,7 @@ final class SwitchPreflight
 			requireFile(problems, Path.combine(libnx, "lib/libnx.a"), "libnx library");
 			requireFile(problems, Path.combine(libnx, "switch_rules"), "libnx make rules");
 			requireDirectory(problems, Path.combine(devkitPro, "portlibs/switch/lib"), "Switch portlibs");
+			requireFile(problems, Path.combine(devkitPro, "portlibs/switch/lib/libcurl.a"), "switch-curl (libcurl)");
 
 			final bin = Path.combine(devkitPro, "devkitA64/bin");
 

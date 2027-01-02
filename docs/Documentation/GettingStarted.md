@@ -31,18 +31,19 @@ Before any Haxe or native work, lime-switch checks `DEVKITPRO`, libnx, the devki
 | `switch-libjpeg-turbo` | JPEG images |
 | `switch-ffmpeg` | Video backend (`avformat`, `avcodec`, `swscale`, `swresample`, `avutil`; pulls `switch-dav1d`, `switch-bzip2`, `switch-libass`, `switch-libfribidi`, `switch-freetype`) |
 | `switch-harfbuzz` | Text shaping (pulls `switch-freetype`) |
+| `switch-curl` | `lime.net` HTTP requests over curl (libcurl with the libnx TLS backend; pulls `switch-zlib`) |
 | `switch-sdl2` | SDL2 headers for Lime's SDL backend sources. Pulled by `switch-openal-soft`; its `libSDL2.a` is **not** used, because SDL2 is compiled from the source submodule into `liblime.a` |
 
 Not everything comes from portlibs. Lime compiles its own bundled Cairo, pixman, FreeType, libpng, zlib and LZMA, so `switch-libpng` and `switch-freetype` are not required directly. bzip2, dav1d, libass, libfribidi and the portlib freetype used by HarfBuzz/FFmpeg also arrive transitively with `switch-ffmpeg` and `switch-harfbuzz`; only `avformat`, `avcodec`, `avutil`, `swscale` and `swresample` are linked from FFmpeg, so the extra packages are installed as dependencies but not passed as their own `-l` flags.
 
 ```bash
 pacman -S --needed switch-dev switch-mesa switch-openal-soft \
-  switch-libvorbis switch-libjpeg-turbo switch-ffmpeg switch-harfbuzz
+  switch-libvorbis switch-libjpeg-turbo switch-ffmpeg switch-harfbuzz switch-curl
 ```
 
 On Linux and macOS, prefix the command with `dkp-` and use `sudo` if your devkitPro installation requires it.
 
-Compared with the `lime-nx` list, this drops the SDL2 addons (`sdl2_image`, `sdl2_mixer`, `sdl2_net`, `sdl2_ttf`, `sdl2_gfx`), `curl`, `opus`, `flac`, `modplug`, `mpg123`, `webp`, `glad`, `glm`, `cmake` and `libvorbisidec`: lime-switch uses SDL's OpenGL headers, its own bundled decoders and a plain `switch_rules` Makefile. The packages that `lime-nx` lists explicitly but are only needed here as dependencies (`switch-bzip2`, `switch-freetype`, `switch-libogg`, `switch-libdrm_nouveau`, `switch-zlib`, `switch-pkg-config`, `switch-tools`) are pulled in automatically.
+Compared with the `lime-nx` list, this drops the SDL2 addons (`sdl2_image`, `sdl2_mixer`, `sdl2_net`, `sdl2_ttf`, `sdl2_gfx`), `opus`, `flac`, `modplug`, `mpg123`, `webp`, `glad`, `glm`, `cmake` and `libvorbisidec`: lime-switch uses SDL's OpenGL headers, its own bundled decoders and a plain `switch_rules` Makefile. `curl` **is** required: the build links portlibs' `libcurl.a` (7.69) and compiles with `-DCURL_STATICLIB`, mirroring `curl-config --cflags/--libs` from `/opt/devkitpro/portlibs/switch/bin`. The packages that `lime-nx` lists explicitly but are only needed here as dependencies (`switch-bzip2`, `switch-freetype`, `switch-libogg`, `switch-libdrm_nouveau`, `switch-zlib`, `switch-pkg-config`, `switch-tools`) are pulled in automatically.
 
 ## Installation
 

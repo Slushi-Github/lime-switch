@@ -280,6 +280,10 @@ final class SwitchNativeBuilder
 			"-DHX_NX=1",
 			"-D__SWITCH__",
 			"-D__NX__",
+			// Equivalent of `curl-config --cflags` from the portlibs libcurl
+			// .pc file: static libcurl needs this define so its headers do
+			// not try to import from a DLL.
+			"-DCURL_STATICLIB",
 			"-DDEVKITPRO=" + devkitPro,
 			"-DCXX=" + bin + "g++",
 			"-DHXCPP_AR=" + bin + "ar",

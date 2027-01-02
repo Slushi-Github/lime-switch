@@ -102,11 +102,6 @@ class SwitchPlatform extends PlatformTarget
 		defaults.merge(project);
 		project = defaults;
 
-		// Lime defines `lime-curl` for Switch before it processes lime-switch,
-		// but curl is not compiled for this target.
-		project.haxedefs.remove("lime-curl");
-		project.defines.remove("lime-curl");
-
 		// Audio on Switch is managed by OpenAL Soft plus Lime's own Vorbis
 		// bindings for Ogg and the PCM decoder for WAV, never SDL_sound.
 		// Lime defines `lime_sdl_sound` for every native target, but that

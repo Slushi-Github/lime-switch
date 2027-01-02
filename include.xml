@@ -17,6 +17,13 @@
 		<!-- The Switch backend always uses OpenGL. -->
 		<define name="lime-opengl" />
 
+		<!-- Lime's own include.xml withholds lime-curl from Switch
+		(lime-switch is one of its exclusions), but lime-switch builds
+		Lime's curl bindings against DevKitPro's libcurl and registers the
+		real primitives. Define it here so lime.net.HTTPRequest and the
+		lime.net.curl classes use them instead of empty stubs. -->
+		<define name="lime-curl" />
+
 		<!-- Lime's own include.xml only defines lime-openalsoft for desktop and
 		mobile, and lime-mojoal when lime-switch/static_link/winrt are already
 		defined at that point. Neither is true while Lime is being processed,

@@ -419,6 +419,8 @@ final class SwitchLinker
 			"-ldrm_nouveau",
 			"-ljpeg",
 			"-lbz2",
+			"-lcurl",
+
 			"-lavformat",
 			"-lavcodec",
 			"-lswresample",

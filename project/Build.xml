@@ -41,6 +41,7 @@
 	<set name="LIME_OPENGL" value="1" />
 	<set name="LIME_OPENAL" value="1" />
 	<set name="LIME_OPENALSOFT" value="1" />
+	<set name="LIME_CURL" value="1" />
 
 	<!--
 		Vulkan and OpenGL coexist in the same liblime.a. Lime 8.4's
@@ -71,6 +72,11 @@
 	<files id="lime">
 
 		<compilerflag value="-std=c++11" />
+		<!-- ExternalInterface.cpp (included by NXExternalInterface.cpp) guards
+			the real lime_curl_register_prims() declaration with LIME_CURL, so
+			the define must cover the whole lime group, not only the curl
+			section. Otherwise the empty stub wins at link time. -->
+		<compilerflag value="-DLIME_CURL" if="LIME_CURL" />
 		<!-- Vulkan and OpenGL coexist: ExternalInterface.cpp must compile the
 			real lime_vulkan_renderer_* bindings (not the stubs) in every
 			liblime.a. Apps that do not pass -Dlime_vulkan still work; they
@@ -156,6 +162,22 @@
 			<compilerflag value="-DAL_ALEXT_PROTOTYPES" />
 
 			<file name="limeUpstream/src/media/openal/OpenALBindings.cpp" />
+		</section>
+
+		<!--
+			Lime's curl bindings built against DevKitPro's portlibs libcurl
+			(7.69.1, libnx TLS backend). NXCURLCertificates replaces Lime's
+			CURLCertificates.cpp, whose curl_blob/CAINFO_BLOB calls need
+			curl 7.71+: on Switch the libnx SSL service verifies against the
+			console's own certificate store, so no bundled CA file is set.
+		-->
+		<section if="LIME_CURL">
+			<compilerflag value="-I${PORTLIBS_PATH}/include" />
+			<compilerflag value="-DLIME_CURL" />
+			<compilerflag value="-DCURL_STATICLIB" />
+
+			<file name="limeUpstream/src/net/curl/CURLBindings.cpp" />
+			<file name="src/net/curl/NXCURLCertificates.cpp" />
 		</section>
 
 		<section if="LIME_OPENGL">
